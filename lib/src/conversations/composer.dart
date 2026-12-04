@@ -123,7 +123,8 @@ class _ComposerState extends State<Composer> {
       final end = raw < _quickStart
           ? _quickStart
           : (raw > current.length ? current.length : raw);
-      next = current.substring(0, _quickStart) + filled + current.substring(end);
+      next =
+          current.substring(0, _quickStart) + filled + current.substring(end);
       caret = _quickStart + filled.length;
     } else {
       next = current.trim().isEmpty
@@ -161,7 +162,9 @@ class _ComposerState extends State<Composer> {
       if (key == LogicalKeyboardKey.arrowDown ||
           key == LogicalKeyboardKey.arrowUp) {
         if (items.isNotEmpty) {
-          final step = key == LogicalKeyboardKey.arrowDown ? 1 : items.length - 1;
+          final step = key == LogicalKeyboardKey.arrowDown
+              ? 1
+              : items.length - 1;
           setState(() => _quickIndex = (_quickIndex + step) % items.length);
         }
         return KeyEventResult.handled;
@@ -213,7 +216,11 @@ class _ComposerState extends State<Composer> {
                     child: Row(
                       key: const Key('windowClosedBanner'),
                       children: [
-                        Icon(Icons.timer_off_outlined, size: 18, color: scheme.error),
+                        Icon(
+                          Icons.timer_off_outlined,
+                          size: 18,
+                          color: scheme.error,
+                        ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
@@ -232,7 +239,9 @@ class _ComposerState extends State<Composer> {
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Text(
-                      l.windowClosesAt(formatTime(conversation.serviceWindowEndsAt)),
+                      l.windowClosesAt(
+                        formatTime(conversation.serviceWindowEndsAt),
+                      ),
                       key: const Key('windowClosingBanner'),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: const Color(0xFFB45309),
@@ -247,30 +256,43 @@ class _ComposerState extends State<Composer> {
                   ),
                 Row(
                   children: [
-                    SegmentedButton<ReplyKind>(
-                      key: const Key('replyKind'),
-                      showSelectedIcon: false,
-                      style: const ButtonStyle(
-                        visualDensity: VisualDensity.compact,
+                    // Shrinks on narrow phones instead of overflowing the row.
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: SegmentedButton<ReplyKind>(
+                            key: const Key('replyKind'),
+                            showSelectedIcon: false,
+                            style: const ButtonStyle(
+                              visualDensity: VisualDensity.compact,
+                            ),
+                            segments: [
+                              ButtonSegment(
+                                value: ReplyKind.reply,
+                                enabled: !closed,
+                                icon: const Icon(Icons.reply, size: 16),
+                                label: Text(l.modeReply),
+                              ),
+                              ButtonSegment(
+                                value: ReplyKind.note,
+                                icon: const Icon(
+                                  Icons.sticky_note_2_outlined,
+                                  size: 16,
+                                ),
+                                label: Text(l.modeNote),
+                              ),
+                            ],
+                            selected: {
+                              note || closed ? ReplyKind.note : ReplyKind.reply,
+                            },
+                            onSelectionChanged: (value) =>
+                                controller.setReplyKind(value.first),
+                          ),
+                        ),
                       ),
-                      segments: [
-                        ButtonSegment(
-                          value: ReplyKind.reply,
-                          enabled: !closed,
-                          icon: const Icon(Icons.reply, size: 16),
-                          label: Text(l.modeReply),
-                        ),
-                        ButtonSegment(
-                          value: ReplyKind.note,
-                          icon: const Icon(Icons.sticky_note_2_outlined, size: 16),
-                          label: Text(l.modeNote),
-                        ),
-                      ],
-                      selected: {note || closed ? ReplyKind.note : ReplyKind.reply},
-                      onSelectionChanged: (value) =>
-                          controller.setReplyKind(value.first),
                     ),
-                    const Spacer(),
                     IconButton(
                       key: const Key('quickReplies'),
                       tooltip: l.quickReplies,
@@ -295,7 +317,9 @@ class _ComposerState extends State<Composer> {
                           keyboardType: TextInputType.multiline,
                           textCapitalization: TextCapitalization.sentences,
                           decoration: InputDecoration(
-                            hintText: note ? l.composerHintNote : l.composerHintReply,
+                            hintText: note
+                                ? l.composerHintNote
+                                : l.composerHintReply,
                             isDense: true,
                             border: const OutlineInputBorder(),
                           ),
@@ -313,7 +337,9 @@ class _ComposerState extends State<Composer> {
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
                           : const Icon(Icons.send),
-                      onPressed: controller.sending ? null : () => unawaited(_send()),
+                      onPressed: controller.sending
+                          ? null
+                          : () => unawaited(_send()),
                     ),
                   ],
                 ),
@@ -364,8 +390,16 @@ class _QuickReplyList extends StatelessWidget {
                       '/${reply.shortcut}',
                       style: theme.textTheme.labelLarge,
                     ),
-                    title: Text(reply.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    subtitle: Text(reply.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text(
+                      reply.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: Text(
+                      reply.body,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                     onTap: () => onPick(reply),
                   );
                 },

@@ -40,8 +40,9 @@ AppUpdateController quietUpdates() => AppUpdateController(
 Future<void> pumpApp(
   WidgetTester tester,
   SessionController session,
-  AppUpdateController updates,
-) async {
+  AppUpdateController updates, {
+  bool settle = true,
+}) async {
   tester.view.physicalSize = const Size(1280, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -54,7 +55,12 @@ Future<void> pumpApp(
       realtime: false,
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // A mocked navigation leaves the redirect spinner running indefinitely.
+    await tester.pump();
+  }
 }
 
 Future<void> unmount(WidgetTester tester, AppUpdateController updates) async {
@@ -150,7 +156,8 @@ void main() {
     final visited = <String>[];
     final session = SessionController(backend.api(navigate: visited.add));
     final updates = quietUpdates();
-    await pumpApp(tester, session, updates);
+    await pumpApp(tester, session, updates, settle: false);
+    expect(session.status, SessionStatus.signedOut);
     expect(find.text('Levando você para o login…'), findsOneWidget);
     expect(visited, ['/signin?returnUrl=/conversations-app/']);
     await unmount(tester, updates);

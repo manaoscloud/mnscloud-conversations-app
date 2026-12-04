@@ -293,11 +293,17 @@ void main() {
       expect(find.text('Não foi possível enviar a mensagem. Toque em enviar para tentar de novo.'), findsOneWidget);
       expect(tester.widget<TextField>(find.byKey(const Key('composerField'))).controller!.text, 'Olá');
 
+      // Dismiss the error notification covering the bottom of the composer.
+      await tester.drag(find.byType(SnackBar), const Offset(0, 100));
+      await tester.pumpAndSettle();
+      expect(find.byType(SnackBar), findsNothing);
       await tester.tap(find.byKey(const Key('sendMessage')));
       await tester.pumpAndSettle();
       final sent = backend.where('POST', 'conversations/c1/messages').toList();
       expect(sent, hasLength(2));
+      expect(sent[0].json['clientMessageId'], isNotEmpty);
       expect(sent[0].json['clientMessageId'], sent[1].json['clientMessageId']);
+      expect(tester.widget<TextField>(find.byKey(const Key('composerField'))).controller!.text, '');
     });
 
     testWidgets('typing / offers the quick replies and fills the variables', (tester) async {
@@ -324,6 +330,12 @@ void main() {
       await tester.enterText(find.byKey(const Key('composerField')), '/o');
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('quickReplyList')), findsOneWidget);
+      expect(find.byKey(const Key('quickReply-oi')), findsOneWidget);
+      // /o also matches the body "Até logo".
+      expect(find.byKey(const Key('quickReply-tchau')), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('composerField')), '/oi');
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('quickReply-oi')), findsOneWidget);
       expect(find.byKey(const Key('quickReply-tchau')), findsNothing);
 

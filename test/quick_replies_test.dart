@@ -61,7 +61,9 @@ void main() {
     List<String> ids(String q, {String? account}) =>
         matchQuickReplies(replies, accountUuid: account, query: q).map((r) => r.uuid).toList();
     expect(ids(''), ['1', '2']);
-    expect(ids('o'), ['1']);
+    // Title/body matches count even when the shortcut has a different prefix.
+    expect(ids('o'), ['1', '2']);
+    expect(ids('oi'), ['1']);
     expect(ids('pag'), ['2']);
     expect(ids('chave'), ['2']);
     expect(ids('', account: 'b'), ['1', '2', '4']);
