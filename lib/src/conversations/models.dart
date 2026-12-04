@@ -1,0 +1,443 @@
+/// Models of the `/conversations` API. Field names are the API's; unknown fields are ignored and
+/// a missing field never throws (the server is the source of truth).
+library;
+
+String? _text(Map<dynamic, dynamic> map, String key) {
+  final value = map[key];
+  if (value == null) return null;
+  final text = value.toString();
+  return text.isEmpty ? null : text;
+}
+
+DateTime? _time(Map<dynamic, dynamic> map, String key) {
+  final text = _text(map, key);
+  return text == null ? null : DateTime.tryParse(text)?.toLocal();
+}
+
+int? _int(Map<dynamic, dynamic> map, String key) {
+  final value = map[key];
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  return int.tryParse('${value ?? ''}');
+}
+
+/// `data` of an `{ data: ... }` answer.
+Map<dynamic, dynamic>? dataOf(dynamic body) {
+  final data = body is Map ? body['data'] : null;
+  return data is Map ? data : null;
+}
+
+List<Map<dynamic, dynamic>> itemsOf(dynamic body) {
+  final data = dataOf(body);
+  final items = data?['items'];
+  if (items is! List) return const [];
+  return [
+    for (final item in items)
+      if (item is Map) item,
+  ];
+}
+
+enum ConversationState { open, pending, snoozed, resolved }
+
+ConversationState parseState(String? value) => switch (value) {
+  'pending' => ConversationState.pending,
+  'snoozed' => ConversationState.snoozed,
+  'resolved' => ConversationState.resolved,
+  _ => ConversationState.open,
+};
+
+enum ConversationPriority { low, normal, high, urgent }
+
+ConversationPriority parsePriority(String? value) => switch (value) {
+  'low' => ConversationPriority.low,
+  'high' => ConversationPriority.high,
+  'urgent' => ConversationPriority.urgent,
+  _ => ConversationPriority.normal,
+};
+
+/// Channel family (WhatsApp Cloud and Twilio are one family), as in the App inbox.
+enum ChannelGroup {
+  whatsapp,
+  webchat,
+  instagram,
+  messenger,
+  telegram,
+  email,
+  internal,
+  other,
+}
+
+ChannelGroup channelGroupOf(String? kind) => switch (kind) {
+  'whatsapp-cloud' || 'whatsapp-twilio' || 'whatsapp' => ChannelGroup.whatsapp,
+  'webchat' => ChannelGroup.webchat,
+  'instagram' => ChannelGroup.instagram,
+  'messenger' => ChannelGroup.messenger,
+  'telegram' => ChannelGroup.telegram,
+  'email' => ChannelGroup.email,
+  'internal' => ChannelGroup.internal,
+  _ => ChannelGroup.other,
+};
+
+class ConversationItem {
+  const ConversationItem({
+    required this.uuid,
+    this.channelName,
+    this.channelKind,
+    this.accountUuid,
+    this.accountName,
+    this.contactName,
+    this.contactPhone,
+    this.contactEmail,
+    this.contactExternalId,
+    this.lastMessage,
+    this.unreadCount = 0,
+    this.state = ConversationState.open,
+    this.priority = ConversationPriority.normal,
+    this.assignedUserUuid,
+    this.assignedName,
+    this.teamUuid,
+    this.lastMessageAt,
+    this.subject,
+    this.serviceWindowEndsAt,
+    this.windowOpen,
+    this.snoozedUntil,
+    this.revision,
+    this.customerUuid,
+    this.customerName,
+    this.crmContactUuid,
+    this.crmContactName,
+    this.crmLeadUuid,
+    this.crmLeadName,
+  });
+
+  final String uuid;
+  final String? channelName;
+  final String? channelKind;
+  final String? accountUuid;
+  final String? accountName;
+  final String? contactName;
+  final String? contactPhone;
+  final String? contactEmail;
+  final String? contactExternalId;
+  final String? lastMessage;
+
+  /// `MyUnreadCount` (personal), else the team counter `CnvUnreadCount`.
+  final int unreadCount;
+  final ConversationState state;
+  final ConversationPriority priority;
+  final String? assignedUserUuid;
+  final String? assignedName;
+  final String? teamUuid;
+  final DateTime? lastMessageAt;
+  final String? subject;
+  final DateTime? serviceWindowEndsAt;
+  final bool? windowOpen;
+  final DateTime? snoozedUntil;
+
+  /// `CnvRevision`: sent back on every update so a concurrent change is a 409.
+  final int? revision;
+  final String? customerUuid;
+  final String? customerName;
+  final String? crmContactUuid;
+  final String? crmContactName;
+  final String? crmLeadUuid;
+  final String? crmLeadName;
+
+  ChannelGroup get channel => channelGroupOf(channelKind);
+
+  bool get resolved => state == ConversationState.resolved;
+
+  /// Name to show for the contact, falling back through phone, e-mail and channel identity.
+  String? get contactLabel =>
+      contactName ?? contactPhone ?? contactEmail ?? contactExternalId;
+
+  /// The channel's reply window ended (free-form replies are refused by the API).
+  bool isWindowClosed([DateTime? now]) {
+    final ends = serviceWindowEndsAt;
+    if (ends != null) return ends.isBefore(now ?? DateTime.now());
+    return windowOpen == false;
+  }
+
+  /// The window closes within [within] (a hint to answer soon).
+  bool isWindowClosing({
+    Duration within = const Duration(hours: 2),
+    DateTime? now,
+  }) {
+    final ends = serviceWindowEndsAt;
+    if (ends == null) return false;
+    final at = now ?? DateTime.now();
+    return ends.isAfter(at) && ends.difference(at) <= within;
+  }
+
+  bool get hasLinks =>
+      customerUuid != null || crmContactUuid != null || crmLeadUuid != null;
+
+  static ConversationItem? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final uuid = _text(json, 'CnvUUID');
+    if (uuid == null) return null;
+    final mine = _int(json, 'MyUnreadCount');
+    final windowOpen = json['WindowOpen'];
+    return ConversationItem(
+      uuid: uuid,
+      channelName: _text(json, 'ChannelName'),
+      channelKind: _text(json, 'ChannelKind'),
+      accountUuid: _text(json, 'ConversationAccountCvaUUID'),
+      accountName: _text(json, 'AccountName'),
+      contactName: _text(json, 'ContactName'),
+      contactPhone: _text(json, 'ContactPhone'),
+      contactEmail: _text(json, 'ContactEmail'),
+      contactExternalId: _text(json, 'ContactExternalId'),
+      lastMessage: _text(json, 'LastMessage'),
+      unreadCount: mine ?? _int(json, 'CnvUnreadCount') ?? 0,
+      state: parseState(_text(json, 'CnvState')),
+      priority: parsePriority(_text(json, 'CnvPriority')),
+      assignedUserUuid: _text(json, 'AssignedUserUsrUUID'),
+      assignedName: _text(json, 'AssignedName'),
+      teamUuid: _text(json, 'SupportTeamStmUUID'),
+      lastMessageAt: _time(json, 'CnvLastMessageAt'),
+      subject: _text(json, 'CnvSubject'),
+      serviceWindowEndsAt: _time(json, 'CnvServiceWindowEndsAt'),
+      windowOpen: windowOpen is bool ? windowOpen : null,
+      snoozedUntil: _time(json, 'CnvSnoozedUntil'),
+      revision: _int(json, 'CnvRevision'),
+      customerUuid: _text(json, 'RegCustomerRcuUUID'),
+      customerName: _text(json, 'CustomerName'),
+      crmContactUuid: _text(json, 'CrmContactCcoUUID'),
+      crmContactName: _text(json, 'CrmContactName'),
+      crmLeadUuid: _text(json, 'CrmLeadCleUUID'),
+      crmLeadName: _text(json, 'CrmLeadName'),
+    );
+  }
+
+  ConversationItem copyWith({int? unreadCount}) => ConversationItem(
+    uuid: uuid,
+    channelName: channelName,
+    channelKind: channelKind,
+    accountUuid: accountUuid,
+    accountName: accountName,
+    contactName: contactName,
+    contactPhone: contactPhone,
+    contactEmail: contactEmail,
+    contactExternalId: contactExternalId,
+    lastMessage: lastMessage,
+    unreadCount: unreadCount ?? this.unreadCount,
+    state: state,
+    priority: priority,
+    assignedUserUuid: assignedUserUuid,
+    assignedName: assignedName,
+    teamUuid: teamUuid,
+    lastMessageAt: lastMessageAt,
+    subject: subject,
+    serviceWindowEndsAt: serviceWindowEndsAt,
+    windowOpen: windowOpen,
+    snoozedUntil: snoozedUntil,
+    revision: revision,
+    customerUuid: customerUuid,
+    customerName: customerName,
+    crmContactUuid: crmContactUuid,
+    crmContactName: crmContactName,
+    crmLeadUuid: crmLeadUuid,
+    crmLeadName: crmLeadName,
+  );
+}
+
+enum MessageDirection { inbound, outbound, internal }
+
+enum MessageDelivery { received, queued, sent, delivered, read, failed }
+
+MessageDelivery parseDelivery(String? value) => switch (value) {
+  'queued' => MessageDelivery.queued,
+  'sent' => MessageDelivery.sent,
+  'delivered' => MessageDelivery.delivered,
+  'read' => MessageDelivery.read,
+  'failed' => MessageDelivery.failed,
+  _ => MessageDelivery.received,
+};
+
+class MessageItem {
+  const MessageItem({
+    required this.uuid,
+    required this.body,
+    required this.direction,
+    required this.delivery,
+    this.sentAt,
+    this.authorType,
+    this.authorName,
+    this.kind,
+    this.error,
+  });
+
+  final String uuid;
+  final String body;
+  final MessageDirection direction;
+  final MessageDelivery delivery;
+  final DateTime? sentAt;
+  final String? authorType;
+  final String? authorName;
+  final String? kind;
+  final String? error;
+
+  bool get isNote => direction == MessageDirection.internal || kind == 'note';
+
+  static MessageItem? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final uuid = _text(json, 'CnmUUID');
+    if (uuid == null) return null;
+    final kind = _text(json, 'CnmKind');
+    final direction = switch (_text(json, 'CnmDirection')) {
+      'outbound' => MessageDirection.outbound,
+      'internal' => MessageDirection.internal,
+      _ => kind == 'note' ? MessageDirection.internal : MessageDirection.inbound,
+    };
+    return MessageItem(
+      uuid: uuid,
+      body: json['CnmBody']?.toString() ?? '',
+      direction: direction,
+      delivery: parseDelivery(_text(json, 'CnmDelivery')),
+      sentAt: _time(json, 'CnmSentAt'),
+      authorType: _text(json, 'CnmAuthorType'),
+      authorName: _text(json, 'AuthorName'),
+      kind: kind,
+      error: _text(json, 'CnmError'),
+    );
+  }
+}
+
+/// One page of messages, oldest first, plus the cursor of the next older page.
+class MessagePage {
+  const MessagePage({required this.items, this.nextBefore});
+
+  final List<MessageItem> items;
+  final String? nextBefore;
+
+  static MessagePage fromBody(dynamic body) {
+    final parsed = [
+      for (final item in itemsOf(body))
+        ?MessageItem.fromJson(item),
+    ];
+    final data = dataOf(body);
+    final cursor = data?['nextBefore'] ?? (body is Map ? body['nextBefore'] : null);
+    final next = cursor?.toString();
+    return MessagePage(
+      // The API answers newest first; the thread reads oldest to newest.
+      items: parsed.reversed.toList(),
+      nextBefore: next == null || next.isEmpty ? null : next,
+    );
+  }
+}
+
+class QuickReply {
+  const QuickReply({
+    required this.uuid,
+    required this.shortcut,
+    required this.title,
+    required this.body,
+    this.accountUuid,
+    this.active = true,
+  });
+
+  final String uuid;
+  final String shortcut;
+  final String title;
+  final String body;
+  final String? accountUuid;
+  final bool active;
+
+  static QuickReply? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final uuid = _text(json, 'CqrUUID');
+    final shortcut = _text(json, 'CqrShortcut');
+    if (uuid == null || shortcut == null) return null;
+    return QuickReply(
+      uuid: uuid,
+      shortcut: shortcut,
+      title: _text(json, 'CqrTitle') ?? shortcut,
+      body: json['CqrBody']?.toString() ?? '',
+      accountUuid: _text(json, 'ConversationAccountCvaUUID'),
+      active: (_int(json, 'CqrStatus') ?? 1) == 1,
+    );
+  }
+}
+
+/// A member or a support team a conversation can be transferred to.
+class Assignee {
+  const Assignee({required this.uuid, required this.name, this.isTeam = false});
+
+  final String uuid;
+  final String name;
+  final bool isTeam;
+}
+
+class ConversationAccount {
+  const ConversationAccount({required this.uuid, required this.name});
+
+  final String uuid;
+  final String name;
+}
+
+class UnreadSummary {
+  const UnreadSummary({
+    this.assignedUnread = 0,
+    this.unassignedOpen = 0,
+    this.assignedOpen = 0,
+  });
+
+  final int assignedUnread;
+  final int unassignedOpen;
+  final int assignedOpen;
+
+  static UnreadSummary fromBody(dynamic body) {
+    final data = dataOf(body);
+    if (data == null) return const UnreadSummary();
+    return UnreadSummary(
+      assignedUnread: _int(data, 'assignedUnread') ?? 0,
+      unassignedOpen: _int(data, 'unassignedOpen') ?? 0,
+      assignedOpen: _int(data, 'assignedOpen') ?? 0,
+    );
+  }
+}
+
+/// One entry of the long-poll feed.
+class ConversationChange {
+  const ConversationChange({required this.conversationUuid, required this.kind});
+
+  final String conversationUuid;
+  final String kind;
+
+  bool get isMessage => kind == 'message';
+}
+
+/// Answer of `GET /conversations/events`.
+class EventsBatch {
+  const EventsBatch({
+    required this.cursor,
+    this.items = const [],
+    this.more = false,
+    this.resync = false,
+  });
+
+  final String? cursor;
+  final List<ConversationChange> items;
+  final bool more;
+  final bool resync;
+
+  static EventsBatch fromBody(dynamic body) {
+    final data = dataOf(body);
+    final items = data?['items'];
+    return EventsBatch(
+      cursor: data?['cursor']?.toString(),
+      items: [
+        if (items is List)
+          for (final item in items)
+            if (item is Map && item['ConversationCnvUUID'] != null)
+              ConversationChange(
+                conversationUuid: item['ConversationCnvUUID'].toString(),
+                kind: item['kind']?.toString() ?? 'conversation',
+              ),
+      ],
+      more: data?['more'] == true,
+      resync: data?['resync'] == true,
+    );
+  }
+}

@@ -1,0 +1,846 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_en.dart';
+import 'app_localizations_es.dart';
+import 'app_localizations_pt.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations? of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations);
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('en'),
+    Locale('es'),
+    Locale('pt'),
+  ];
+
+  /// No description provided for @appName.
+  ///
+  /// In en, this message translates to:
+  /// **'MNSCloud Atendimento'**
+  String get appName;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// No description provided for @languageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System language'**
+  String get languageSystem;
+
+  /// No description provided for @languagePt.
+  ///
+  /// In en, this message translates to:
+  /// **'Português'**
+  String get languagePt;
+
+  /// No description provided for @languageEn.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageEn;
+
+  /// No description provided for @languageEs.
+  ///
+  /// In en, this message translates to:
+  /// **'Español'**
+  String get languageEs;
+
+  /// No description provided for @signOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out'**
+  String get signOut;
+
+  /// No description provided for @signedInAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Signed in as {name}'**
+  String signedInAs(String name);
+
+  /// No description provided for @checkingSession.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking your session…'**
+  String get checkingSession;
+
+  /// No description provided for @redirectingToSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Taking you to sign in…'**
+  String get redirectingToSignIn;
+
+  /// No description provided for @sessionError.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your session. Check your connection and try again.'**
+  String get sessionError;
+
+  /// No description provided for @noEnvironment.
+  ///
+  /// In en, this message translates to:
+  /// **'Your user has no environment with access to Conversations.'**
+  String get noEnvironment;
+
+  /// No description provided for @retry.
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get retry;
+
+  /// No description provided for @close.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get close;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @environment.
+  ///
+  /// In en, this message translates to:
+  /// **'Environment'**
+  String get environment;
+
+  /// No description provided for @tabMine.
+  ///
+  /// In en, this message translates to:
+  /// **'Mine'**
+  String get tabMine;
+
+  /// No description provided for @tabQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get tabQueue;
+
+  /// No description provided for @tabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get tabAll;
+
+  /// No description provided for @searchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Search name, phone, e-mail or subject'**
+  String get searchHint;
+
+  /// No description provided for @clearSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear search'**
+  String get clearSearch;
+
+  /// No description provided for @account.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get account;
+
+  /// No description provided for @allAccounts.
+  ///
+  /// In en, this message translates to:
+  /// **'All accounts'**
+  String get allAccounts;
+
+  /// No description provided for @emptyList.
+  ///
+  /// In en, this message translates to:
+  /// **'No conversations here.'**
+  String get emptyList;
+
+  /// No description provided for @selectConversation.
+  ///
+  /// In en, this message translates to:
+  /// **'Select a conversation to start.'**
+  String get selectConversation;
+
+  /// No description provided for @loadListFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the conversations.'**
+  String get loadListFailed;
+
+  /// No description provided for @loadThreadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the messages.'**
+  String get loadThreadFailed;
+
+  /// No description provided for @loadOlder.
+  ///
+  /// In en, this message translates to:
+  /// **'Load older messages'**
+  String get loadOlder;
+
+  /// No description provided for @noMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet.'**
+  String get noMessages;
+
+  /// No description provided for @visitor.
+  ///
+  /// In en, this message translates to:
+  /// **'Visitor'**
+  String get visitor;
+
+  /// No description provided for @backToList.
+  ///
+  /// In en, this message translates to:
+  /// **'Back to the list'**
+  String get backToList;
+
+  /// No description provided for @channelWhatsapp.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp'**
+  String get channelWhatsapp;
+
+  /// No description provided for @channelWebchat.
+  ///
+  /// In en, this message translates to:
+  /// **'Web chat'**
+  String get channelWebchat;
+
+  /// No description provided for @channelInstagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram'**
+  String get channelInstagram;
+
+  /// No description provided for @channelMessenger.
+  ///
+  /// In en, this message translates to:
+  /// **'Messenger'**
+  String get channelMessenger;
+
+  /// No description provided for @channelTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram'**
+  String get channelTelegram;
+
+  /// No description provided for @channelEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'E-mail'**
+  String get channelEmail;
+
+  /// No description provided for @channelInternal.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal'**
+  String get channelInternal;
+
+  /// No description provided for @channelOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get channelOther;
+
+  /// No description provided for @stateOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get stateOpen;
+
+  /// No description provided for @statePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for the contact'**
+  String get statePending;
+
+  /// No description provided for @stateSnoozed.
+  ///
+  /// In en, this message translates to:
+  /// **'Snoozed'**
+  String get stateSnoozed;
+
+  /// No description provided for @stateResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolved'**
+  String get stateResolved;
+
+  /// No description provided for @priorityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get priorityLabel;
+
+  /// No description provided for @priorityLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get priorityLow;
+
+  /// No description provided for @priorityNormal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get priorityNormal;
+
+  /// No description provided for @priorityHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get priorityHigh;
+
+  /// No description provided for @priorityUrgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Urgent'**
+  String get priorityUrgent;
+
+  /// No description provided for @deliveryReceived.
+  ///
+  /// In en, this message translates to:
+  /// **'Received'**
+  String get deliveryReceived;
+
+  /// No description provided for @deliveryQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting to send'**
+  String get deliveryQueued;
+
+  /// No description provided for @deliverySent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get deliverySent;
+
+  /// No description provided for @deliveryDelivered.
+  ///
+  /// In en, this message translates to:
+  /// **'Delivered'**
+  String get deliveryDelivered;
+
+  /// No description provided for @deliveryRead.
+  ///
+  /// In en, this message translates to:
+  /// **'Read'**
+  String get deliveryRead;
+
+  /// No description provided for @deliveryFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get deliveryFailed;
+
+  /// No description provided for @internalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Internal note'**
+  String get internalNote;
+
+  /// No description provided for @modeReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply'**
+  String get modeReply;
+
+  /// No description provided for @modeNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Note'**
+  String get modeNote;
+
+  /// No description provided for @composerHintReply.
+  ///
+  /// In en, this message translates to:
+  /// **'Write a reply (type / for quick replies)'**
+  String get composerHintReply;
+
+  /// No description provided for @composerHintNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Write an internal note, only the team sees it'**
+  String get composerHintNote;
+
+  /// No description provided for @send.
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get send;
+
+  /// No description provided for @quickReplies.
+  ///
+  /// In en, this message translates to:
+  /// **'Quick replies'**
+  String get quickReplies;
+
+  /// No description provided for @noQuickReplies.
+  ///
+  /// In en, this message translates to:
+  /// **'No quick replies available.'**
+  String get noQuickReplies;
+
+  /// No description provided for @windowClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'The reply window of this channel is closed. Only internal notes are possible.'**
+  String get windowClosed;
+
+  /// No description provided for @windowClosesAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply window closes at {time}'**
+  String windowClosesAt(String time);
+
+  /// No description provided for @windowWarning.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply window closing soon'**
+  String get windowWarning;
+
+  /// No description provided for @windowClosedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Reply window closed'**
+  String get windowClosedBadge;
+
+  /// No description provided for @sendFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not send the message. Tap send to try again.'**
+  String get sendFailed;
+
+  /// No description provided for @windowClosedError.
+  ///
+  /// In en, this message translates to:
+  /// **'The reply window is closed. Add an internal note instead.'**
+  String get windowClosedError;
+
+  /// No description provided for @actionTake.
+  ///
+  /// In en, this message translates to:
+  /// **'Take'**
+  String get actionTake;
+
+  /// No description provided for @actionTransfer.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer'**
+  String get actionTransfer;
+
+  /// No description provided for @actionClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve'**
+  String get actionClose;
+
+  /// No description provided for @actionReopen.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen'**
+  String get actionReopen;
+
+  /// No description provided for @actionSnooze.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze'**
+  String get actionSnooze;
+
+  /// No description provided for @actionContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact details'**
+  String get actionContact;
+
+  /// No description provided for @actionMore.
+  ///
+  /// In en, this message translates to:
+  /// **'More actions'**
+  String get actionMore;
+
+  /// No description provided for @toastTaken.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation is now yours.'**
+  String get toastTaken;
+
+  /// No description provided for @toastClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation resolved.'**
+  String get toastClosed;
+
+  /// No description provided for @toastReopened.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation reopened.'**
+  String get toastReopened;
+
+  /// No description provided for @toastSnoozed.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation snoozed.'**
+  String get toastSnoozed;
+
+  /// No description provided for @toastPriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority changed.'**
+  String get toastPriority;
+
+  /// No description provided for @toastTransferred.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation transferred to {name}.'**
+  String toastTransferred(String name);
+
+  /// No description provided for @actionFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not complete the action. Try again.'**
+  String get actionFailed;
+
+  /// No description provided for @conflictReloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Someone else changed this conversation. It was reloaded: check it and try again.'**
+  String get conflictReloaded;
+
+  /// No description provided for @transferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer conversation'**
+  String get transferTitle;
+
+  /// No description provided for @transferSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Search a person or team'**
+  String get transferSearch;
+
+  /// No description provided for @transferMembers.
+  ///
+  /// In en, this message translates to:
+  /// **'People'**
+  String get transferMembers;
+
+  /// No description provided for @transferTeams.
+  ///
+  /// In en, this message translates to:
+  /// **'Teams'**
+  String get transferTeams;
+
+  /// No description provided for @noResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found.'**
+  String get noResults;
+
+  /// No description provided for @snoozeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Snooze until'**
+  String get snoozeTitle;
+
+  /// No description provided for @snooze1h.
+  ///
+  /// In en, this message translates to:
+  /// **'In 1 hour'**
+  String get snooze1h;
+
+  /// No description provided for @snooze3h.
+  ///
+  /// In en, this message translates to:
+  /// **'In 3 hours'**
+  String get snooze3h;
+
+  /// No description provided for @snoozeTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow at 08:00'**
+  String get snoozeTomorrow;
+
+  /// No description provided for @snoozeNextWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Monday at 08:00'**
+  String get snoozeNextWeek;
+
+  /// No description provided for @snoozePick.
+  ///
+  /// In en, this message translates to:
+  /// **'Pick date and time'**
+  String get snoozePick;
+
+  /// No description provided for @snoozedUntil.
+  ///
+  /// In en, this message translates to:
+  /// **'Snoozed until {time}'**
+  String snoozedUntil(String time);
+
+  /// No description provided for @contactPanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Contact'**
+  String get contactPanel;
+
+  /// No description provided for @contactName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get contactName;
+
+  /// No description provided for @contactPhone.
+  ///
+  /// In en, this message translates to:
+  /// **'Phone'**
+  String get contactPhone;
+
+  /// No description provided for @contactEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'E-mail'**
+  String get contactEmail;
+
+  /// No description provided for @contactChannel.
+  ///
+  /// In en, this message translates to:
+  /// **'Channel'**
+  String get contactChannel;
+
+  /// No description provided for @contactAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get contactAccount;
+
+  /// No description provided for @contactAssignee.
+  ///
+  /// In en, this message translates to:
+  /// **'Assigned to'**
+  String get contactAssignee;
+
+  /// No description provided for @contactUnassigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Unassigned'**
+  String get contactUnassigned;
+
+  /// No description provided for @contactCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get contactCustomer;
+
+  /// No description provided for @contactCrmContact.
+  ///
+  /// In en, this message translates to:
+  /// **'CRM contact'**
+  String get contactCrmContact;
+
+  /// No description provided for @contactCrmLead.
+  ///
+  /// In en, this message translates to:
+  /// **'CRM lead'**
+  String get contactCrmLead;
+
+  /// No description provided for @contactNoLinks.
+  ///
+  /// In en, this message translates to:
+  /// **'Not linked to a customer or CRM record.'**
+  String get contactNoLinks;
+
+  /// No description provided for @openInApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Open in App'**
+  String get openInApp;
+
+  /// No description provided for @unreadSummaryTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Unread mine: {mine} · Waiting in queue: {queue}'**
+  String unreadSummaryTooltip(int mine, int queue);
+
+  /// No description provided for @importantUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Important update'**
+  String get importantUpdate;
+
+  /// No description provided for @newVersion.
+  ///
+  /// In en, this message translates to:
+  /// **'New version available'**
+  String get newVersion;
+
+  /// No description provided for @updateNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Update now'**
+  String get updateNow;
+
+  /// No description provided for @updateAfterSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Update after sending'**
+  String get updateAfterSending;
+
+  /// No description provided for @later.
+  ///
+  /// In en, this message translates to:
+  /// **'Later'**
+  String get later;
+
+  /// No description provided for @updateHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'A new version is ready. Update when you are not writing a message.'**
+  String get updateHelp;
+
+  /// No description provided for @versionUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This app version is no longer supported. Update the app from the store or with your administrator to continue.'**
+  String get versionUnsupported;
+
+  /// No description provided for @installApp.
+  ///
+  /// In en, this message translates to:
+  /// **'Install app'**
+  String get installApp;
+
+  /// No description provided for @installIosSteps.
+  ///
+  /// In en, this message translates to:
+  /// **'In Safari, tap Share and then \"Add to Home Screen\".'**
+  String get installIosSteps;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['en', 'es', 'pt'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'en':
+      return AppLocalizationsEn();
+    case 'es':
+      return AppLocalizationsEs();
+    case 'pt':
+      return AppLocalizationsPt();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}
