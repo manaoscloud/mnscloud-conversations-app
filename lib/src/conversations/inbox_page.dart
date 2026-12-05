@@ -72,6 +72,11 @@ class _InboxPageState extends State<InboxPage> {
       InboxNotice.transferred => l.toastTransferred(event.detail ?? ''),
       InboxNotice.accepted => l.toastAccepted,
       InboxNotice.offerNotYours => l.toastOfferNotYours,
+      InboxNotice.storageUnavailable => l.noticeStorageUnavailable,
+      InboxNotice.uploadFailed => l.noticeUploadFailed,
+      InboxNotice.mediaTooLarge => l.noticeMediaTooLarge,
+      InboxNotice.micDenied => l.noticeMicDenied,
+      InboxNotice.voiceUnsupported => l.noticeVoiceUnsupported,
     };
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger

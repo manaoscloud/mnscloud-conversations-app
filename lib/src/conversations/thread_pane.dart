@@ -7,6 +7,7 @@ import '../embed/embed_scope.dart';
 import 'action_dialogs.dart';
 import 'composer.dart';
 import 'inbox_controller.dart';
+import 'message_media.dart';
 import 'models.dart';
 import 'presence_widgets.dart';
 import 'presentation.dart';
@@ -306,7 +307,10 @@ class _Messages extends StatelessWidget {
             ),
           );
         }
-        return MessageBubble(message: messages[messages.length - 1 - index]);
+        return MessageBubble(
+          message: messages[messages.length - 1 - index],
+          load: attachmentLoaderOf(controller),
+        );
       },
       ),
     );
@@ -315,9 +319,12 @@ class _Messages extends StatelessWidget {
 
 /// One message: inbound (left), outbound (right, with delivery state) or internal note.
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message});
+  const MessageBubble({super.key, required this.message, this.load});
 
   final MessageItem message;
+
+  /// Fetches an attachment through the authenticated proxy; without it media is not drawn.
+  final AttachmentLoader? load;
 
   @override
   Widget build(BuildContext context) {
@@ -385,10 +392,13 @@ class MessageBubble extends StatelessWidget {
                     color: foreground.withValues(alpha: 0.75),
                   ),
                 ),
-              Text(
-                message.body,
-                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
-              ),
+              if (load != null && message.isMediaKind)
+                MessageMedia(message: message, load: load!, color: foreground),
+              if (MessageMedia.showsBody(message) && message.body.isNotEmpty)
+                Text(
+                  message.body,
+                  style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+                ),
               const SizedBox(height: 2),
               Row(
                 mainAxisSize: MainAxisSize.min,

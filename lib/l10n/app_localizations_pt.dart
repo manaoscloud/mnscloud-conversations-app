@@ -589,4 +589,64 @@ class AppLocalizationsPt extends AppLocalizations {
   String presenceDotLabel(String status) {
     return 'Presença: $status';
   }
+
+  @override
+  String get attachFile => 'Anexar arquivo';
+
+  @override
+  String get attachPhoto => 'Tirar foto';
+
+  @override
+  String get attachDisabled => 'Arquivos só podem ser enviados como resposta enquanto a janela de resposta está aberta.';
+
+  @override
+  String get voiceRecord => 'Gravar áudio';
+
+  @override
+  String get voiceSend => 'Enviar áudio';
+
+  @override
+  String get voiceCancel => 'Cancelar gravação';
+
+  @override
+  String get voiceRecording => 'Gravando…';
+
+  @override
+  String get uploadingFile => 'Enviando arquivo…';
+
+  @override
+  String get mediaDownloading => 'Baixando mídia…';
+
+  @override
+  String get mediaUnavailable => 'Mídia indisponível';
+
+  @override
+  String get mediaLoadFailed => 'Não foi possível carregar o arquivo.';
+
+  @override
+  String get mediaDownload => 'Baixar';
+
+  @override
+  String get mediaClose => 'Fechar';
+
+  @override
+  String get mediaPlay => 'Reproduzir';
+
+  @override
+  String get mediaPause => 'Pausar';
+
+  @override
+  String get noticeStorageUnavailable => 'Armazenamento de arquivos não está disponível para este ambiente';
+
+  @override
+  String get noticeUploadFailed => 'Não foi possível enviar o arquivo. Tente novamente.';
+
+  @override
+  String get noticeMediaTooLarge => 'O arquivo é grande demais (limite de 16 MB).';
+
+  @override
+  String get noticeMicDenied => 'O acesso ao microfone foi negado. Permita no navegador para gravar.';
+
+  @override
+  String get noticeVoiceUnsupported => 'A gravação de áudio não está disponível neste navegador.';
 }

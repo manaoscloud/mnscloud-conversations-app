@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -14,6 +15,9 @@ const windowClosedCode = 'CONVERSATION_WINDOW_CLOSED';
 
 /// API code of a reused `clientMessageId` that belongs to another author.
 const clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
+
+/// API code when the tenant has no usable file storage (uploads and media are impossible).
+const storageUnavailableCode = 'CONVERSATION_STORAGE_UNAVAILABLE';
 
 enum ReplyKind { reply, note }
 
@@ -33,6 +37,11 @@ enum InboxNotice {
   transferred,
   accepted,
   offerNotYours,
+  storageUnavailable,
+  uploadFailed,
+  mediaTooLarge,
+  micDenied,
+  voiceUnsupported,
 }
 
 class InboxEvent {
@@ -148,6 +157,9 @@ class InboxController extends ChangeNotifier {
   void _emit(InboxNotice notice, [String? detail]) {
     if (!_disposed) _events.add(InboxEvent(notice, detail));
   }
+
+  /// Lets the composer report a client-side problem (microphone denied, no encoder).
+  void announce(InboxNotice notice) => _emit(notice);
 
   Future<void> init() async {
     _watcher?.start();
@@ -488,6 +500,119 @@ class InboxController extends ChangeNotifier {
     }
   }
 
+  // ---- Media (C5) ---------------------------------------------------------------------------
+
+  bool _uploading = false;
+  _PendingMedia? _pendingMedia;
+  final Map<String, ({Uint8List bytes, String? contentType})> _attachments = {};
+  final Map<String, Future<({Uint8List bytes, String? contentType})>> _loading =
+      {};
+
+  /// A file is being uploaded or its media message is being sent.
+  bool get uploading => _uploading;
+
+  /// Largest file the API accepts (16 MiB); checked here only to spare a useless upload.
+  static const maxUploadBytes = 16 * 1024 * 1024;
+
+  /// Uploads [bytes] and sends them as a media reply. One `clientMessageId` per picked file, so
+  /// a retry after a lost answer never duplicates the message. Returns true when sent.
+  Future<bool> sendMedia({
+    required Uint8List bytes,
+    required String fileName,
+    required String contentType,
+    String? caption,
+    bool voice = false,
+    int? durationMs,
+  }) async {
+    final conversation = _selected;
+    if (conversation == null || _uploading || _sending) return false;
+    if (bytes.isEmpty || bytes.length > maxUploadBytes) {
+      _emit(InboxNotice.mediaTooLarge);
+      return false;
+    }
+    final conversationUuid = conversation.uuid;
+    final pending = _pendingMedia;
+    final draft =
+        pending != null &&
+            pending.conversationUuid == conversationUuid &&
+            pending.fileName == fileName &&
+            pending.size == bytes.length
+        ? pending
+        : _PendingMedia(conversationUuid, fileName, bytes.length, newUuidV4());
+    _pendingMedia = draft;
+    _uploading = true;
+    notifyListeners();
+    try {
+      // The upload is kept when only the send failed: no second upload on retry.
+      final media =
+          draft.media ??
+          await api.uploadAttachment(
+            conversationUuid,
+            bytes: bytes,
+            fileName: fileName,
+            contentType: contentType,
+            voice: voice,
+            durationMs: durationMs,
+          );
+      draft.media = media;
+      await api.sendMedia(
+        conversationUuid,
+        kind: media.kind,
+        media: media,
+        body: caption,
+        clientMessageId: draft.clientMessageId,
+      );
+      if (identical(_pendingMedia, draft)) _pendingMedia = null;
+      await Future.wait([loadThread(silent: true), loadList(silent: true)]);
+      return true;
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) return false;
+      if (error.code == windowClosedCode) {
+        _replyKind = ReplyKind.note;
+        _pendingMedia = null;
+        _emit(InboxNotice.windowClosed);
+      } else if (error.code == storageUnavailableCode) {
+        _pendingMedia = null;
+        _emit(InboxNotice.storageUnavailable);
+      } else if (error.status == 413) {
+        _pendingMedia = null;
+        _emit(InboxNotice.mediaTooLarge);
+      } else if (error.code == clientMessageConflictCode) {
+        _pendingMedia = null;
+        _emit(InboxNotice.sendFailed);
+      } else {
+        _emit(
+          draft.media == null ? InboxNotice.uploadFailed : InboxNotice.sendFailed,
+        );
+      }
+      return false;
+    } finally {
+      _uploading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Bytes of a message attachment through the authenticated proxy, cached for this session
+  /// (memory only: nothing is persisted). Throws [ApiException] when it cannot be fetched.
+  Future<({Uint8List bytes, String? contentType})> attachmentOf(
+    String messageUuid,
+  ) {
+    final conversation = _selected;
+    if (conversation == null) return Future.error(const ApiException(404));
+    final key = '${conversation.uuid}/$messageUuid';
+    final cached = _attachments[key];
+    if (cached != null) return Future.value(cached);
+    return _loading[key] ??= api
+        .attachment(conversation.uuid, messageUuid)
+        .then((value) {
+          if (_attachments.length >= 40) {
+            _attachments.remove(_attachments.keys.first);
+          }
+          return _attachments[key] = value;
+        })
+        .whenComplete(() => _loading.remove(key));
+  }
+
   // ---- Actions ------------------------------------------------------------------------------
 
   Future<bool> take() => _update({
@@ -687,4 +812,20 @@ class _PendingMessage {
   final String body;
   final bool note;
   final String clientMessageId;
+}
+
+/// An upload kept between attempts: the stored media is not uploaded twice on a retry.
+class _PendingMedia {
+  _PendingMedia(
+    this.conversationUuid,
+    this.fileName,
+    this.size,
+    this.clientMessageId,
+  );
+
+  final String conversationUuid;
+  final String fileName;
+  final int size;
+  final String clientMessageId;
+  MediaInfo? media;
 }

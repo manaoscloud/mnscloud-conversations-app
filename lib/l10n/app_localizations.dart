@@ -1173,6 +1173,126 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Presence: {status}'**
   String presenceDotLabel(String status);
+
+  /// No description provided for @attachFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Attach file'**
+  String get attachFile;
+
+  /// No description provided for @attachPhoto.
+  ///
+  /// In en, this message translates to:
+  /// **'Take photo'**
+  String get attachPhoto;
+
+  /// No description provided for @attachDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Files can only be sent as a reply while the reply window is open.'**
+  String get attachDisabled;
+
+  /// No description provided for @voiceRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'Record voice note'**
+  String get voiceRecord;
+
+  /// No description provided for @voiceSend.
+  ///
+  /// In en, this message translates to:
+  /// **'Send voice note'**
+  String get voiceSend;
+
+  /// No description provided for @voiceCancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel recording'**
+  String get voiceCancel;
+
+  /// No description provided for @voiceRecording.
+  ///
+  /// In en, this message translates to:
+  /// **'Recording…'**
+  String get voiceRecording;
+
+  /// No description provided for @uploadingFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending file…'**
+  String get uploadingFile;
+
+  /// No description provided for @mediaDownloading.
+  ///
+  /// In en, this message translates to:
+  /// **'Downloading media…'**
+  String get mediaDownloading;
+
+  /// No description provided for @mediaUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Media unavailable'**
+  String get mediaUnavailable;
+
+  /// No description provided for @mediaLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load the file.'**
+  String get mediaLoadFailed;
+
+  /// No description provided for @mediaDownload.
+  ///
+  /// In en, this message translates to:
+  /// **'Download'**
+  String get mediaDownload;
+
+  /// No description provided for @mediaClose.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get mediaClose;
+
+  /// No description provided for @mediaPlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get mediaPlay;
+
+  /// No description provided for @mediaPause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get mediaPause;
+
+  /// No description provided for @noticeStorageUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'File storage is not available for this environment'**
+  String get noticeStorageUnavailable;
+
+  /// No description provided for @noticeUploadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not upload the file. Try again.'**
+  String get noticeUploadFailed;
+
+  /// No description provided for @noticeMediaTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'The file is too large (limit 16 MB).'**
+  String get noticeMediaTooLarge;
+
+  /// No description provided for @noticeMicDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Microphone access was denied. Allow it in the browser to record.'**
+  String get noticeMicDenied;
+
+  /// No description provided for @noticeVoiceUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'Voice recording is not available in this browser.'**
+  String get noticeVoiceUnsupported;
 }
 
 class _AppLocalizationsDelegate

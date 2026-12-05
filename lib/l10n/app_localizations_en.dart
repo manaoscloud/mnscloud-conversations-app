@@ -581,4 +581,64 @@ class AppLocalizationsEn extends AppLocalizations {
   String presenceDotLabel(String status) {
     return 'Presence: $status';
   }
+
+  @override
+  String get attachFile => 'Attach file';
+
+  @override
+  String get attachPhoto => 'Take photo';
+
+  @override
+  String get attachDisabled => 'Files can only be sent as a reply while the reply window is open.';
+
+  @override
+  String get voiceRecord => 'Record voice note';
+
+  @override
+  String get voiceSend => 'Send voice note';
+
+  @override
+  String get voiceCancel => 'Cancel recording';
+
+  @override
+  String get voiceRecording => 'Recording…';
+
+  @override
+  String get uploadingFile => 'Sending file…';
+
+  @override
+  String get mediaDownloading => 'Downloading media…';
+
+  @override
+  String get mediaUnavailable => 'Media unavailable';
+
+  @override
+  String get mediaLoadFailed => 'Could not load the file.';
+
+  @override
+  String get mediaDownload => 'Download';
+
+  @override
+  String get mediaClose => 'Close';
+
+  @override
+  String get mediaPlay => 'Play';
+
+  @override
+  String get mediaPause => 'Pause';
+
+  @override
+  String get noticeStorageUnavailable => 'File storage is not available for this environment';
+
+  @override
+  String get noticeUploadFailed => 'Could not upload the file. Try again.';
+
+  @override
+  String get noticeMediaTooLarge => 'The file is too large (limit 16 MB).';
+
+  @override
+  String get noticeMicDenied => 'Microphone access was denied. Allow it in the browser to record.';
+
+  @override
+  String get noticeVoiceUnsupported => 'Voice recording is not available in this browser.';
 }
