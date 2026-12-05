@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import '../core/browser.dart' as browser;
 import '../core/ids.dart';
+import '../notifications/deep_link.dart';
 
 /// Key of the App's own selected environment: read as the first default, never written here.
 const appEnvironmentKey = 'mc_current_env';
@@ -86,10 +87,12 @@ class EnvironmentAccess {
   }
 }
 
-/// Which environment opens first: the one chosen here for this user, then the App's, then the
-/// default of the user, then the first.
+/// Which environment opens first: the one a notification asked for (when the user has access),
+/// then the one chosen here for this user, then the App's, then the default of the user, then the
+/// first.
 EnvironmentAccess? pickEnvironment(
   List<EnvironmentAccess> access, {
+  String? requested,
   String? remembered,
   String? appChoice,
 }) {
@@ -102,7 +105,8 @@ EnvironmentAccess? pickEnvironment(
     return null;
   }
 
-  return byUuid(remembered) ??
+  return byUuid(requested) ??
+      byUuid(remembered) ??
       byUuid(appChoice) ??
       access.where((item) => item.isDefault).firstOrNull ??
       access.firstOrNull;
@@ -112,9 +116,13 @@ enum SessionStatus { loading, ready, signedOut, failed }
 
 /// Session of the App cookie: who is signed in and which environment is selected.
 class SessionController extends ChangeNotifier {
-  SessionController(this.api);
+  SessionController(this.api, {DeepLink? deepLink}) : _deepLink = deepLink {
+    // A 401 sends the user to sign-in and back to the notification target.
+    api.returnPath = deepLink?.path;
+  }
 
   final ApiClient api;
+  DeepLink? _deepLink;
 
   SessionStatus _status = SessionStatus.loading;
   SessionUser? _user;
@@ -125,6 +133,18 @@ class SessionController extends ChangeNotifier {
   SessionUser? get user => _user;
   List<EnvironmentAccess> get environments => _environments;
   EnvironmentAccess? get environment => _environment;
+
+  /// The notification target still waiting to be opened (null once taken or when it names an
+  /// environment the user cannot access).
+  DeepLink? get deepLink => _deepLink;
+
+  /// Hands the notification target over exactly once; a later 401 returns to the client root.
+  DeepLink? takeDeepLink() {
+    final link = _deepLink;
+    _deepLink = null;
+    api.returnPath = null;
+    return link;
+  }
 
   /// True when the user can choose between environments.
   bool get canSwitchEnvironment => _environments.length > 1;
@@ -141,8 +161,14 @@ class SessionController extends ChangeNotifier {
       final access = EnvironmentAccess.listFrom(await api.get('user/access'));
       _user = user;
       _environments = access;
+      final requested = _deepLink?.environmentUuid;
+      if (requested != null && !access.any((e) => e.uuid == requested)) {
+        // A conversation of an environment this user cannot reach is never opened.
+        takeDeepLink();
+      }
       _environment = pickEnvironment(
         access,
+        requested: requested,
         remembered: browser.readLocal(environmentKeyFor(user.uuid)),
         appChoice: browser.readLocal(appEnvironmentKey),
       );

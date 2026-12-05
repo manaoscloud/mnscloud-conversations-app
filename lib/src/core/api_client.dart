@@ -73,6 +73,9 @@ class ApiClient {
   /// Selected environment (tenant), sent as `X-Environment-UUID` on tenant endpoints.
   String? environmentUuid;
 
+  /// Same-origin path the sign-in returns to (a notification deep link); the client root when null.
+  String? returnPath;
+
   bool _leaving = false;
 
   /// True once a 401 started the sign-in redirect.
@@ -231,7 +234,12 @@ class ApiClient {
   void _leaveForSignIn() {
     if (_leaving) return;
     _leaving = true;
-    _navigate(signInUrl);
+    final path = returnPath;
+    _navigate(
+      path == null
+          ? signInUrl
+          : '/signin?returnUrl=${Uri.encodeComponent(path)}',
+    );
   }
 
   /// Sign out: asks the App to end the session, then leaves for the App sign-in.

@@ -78,22 +78,20 @@ Future<void> unmountShell(WidgetTester tester) async {
 
 void main() {
   group('embed header (400 px)', () {
-    testWidgets('embedded in the App: minimize is shown and sends minimize, no install prompt', (
+    testWidgets('embedded in the App: no own minimize (the dock header has one), no install prompt', (
       tester,
     ) async {
       final transport = FakeTransport();
       final bridge = bridgeOn(transport);
       await pumpShell(tester, shellBackend(), bridge);
 
-      expect(find.byKey(const Key('minimizePanel')), findsOneWidget);
+      expect(find.byKey(const Key('minimizePanel')), findsNothing);
       expect(find.byType(InstallAppButton), findsNothing);
       // The ready event was sent once with the environment.
       final ready = transport.posted.where((m) => m['type'] == 'ready').toList();
       expect(ready, hasLength(1));
       expect((ready.single['payload']! as Map)['environmentUuid'], envB);
 
-      await tester.tap(find.byKey(const Key('minimizePanel')));
-      expect(transport.posted.last['type'], 'minimize');
       await unmountShell(tester);
       bridge.dispose();
     });

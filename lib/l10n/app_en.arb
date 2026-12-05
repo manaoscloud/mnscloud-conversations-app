@@ -145,5 +145,40 @@
   "updateHelp": "A new version is ready. Update when you are not writing a message.",
   "versionUnsupported": "This app version is no longer supported. Update the app from the store or with your administrator to continue.",
   "installApp": "Install app",
-  "installIosSteps": "In Safari, tap Share and then \"Add to Home Screen\"."
+  "installIosSteps": "In Safari, tap Share and then \"Add to Home Screen\".",
+  "alertsMenu": "Alerts and notifications",
+  "alertsTitle": "Alerts",
+  "notifStatusUnsupported": "This browser does not support push notifications.",
+  "notifStatusNeedsInstall": "On iPhone and iPad, notifications only work with the app installed on the Home Screen. Tap Share and “Add to Home Screen”, open the app from there and come back to this screen.",
+  "notifStatusDenied": "Notifications are blocked in this browser. To turn them on, open the site settings (padlock next to the address), allow Notifications and reload the page.",
+  "notifStatusOff": "Notifications are off on this device.",
+  "notifStatusEnabling": "Turning on…",
+  "notifStatusActive": "Notifications are on for this device.",
+  "notifEnable": "Turn on notifications",
+  "notifDisable": "Turn off on this device",
+  "notifRecheck": "Check again",
+  "notifDevices": "My devices",
+  "notifNoDevices": "No registered devices.",
+  "notifThisDevice": "This device",
+  "notifRevoke": "Remove device",
+  "notifLastSeen": "Last seen {date}",
+  "@notifLastSeen": {
+    "placeholders": {
+      "date": {"type": "String"}
+    }
+  },
+  "notifPreferences": "What to notify",
+  "notifPrefAssigned": "Conversations assigned to me",
+  "notifPrefMentions": "Mentions",
+  "notifSoon": "Coming soon",
+  "notifPrefTransfers": "Transfers to me",
+  "notifPrefTeamQueue": "Team queue (new unassigned conversations)",
+  "notifQuietHours": "Quiet hours",
+  "notifQuietStart": "Start",
+  "notifQuietEnd": "End",
+  "notifProblemLoad": "Could not load notifications.",
+  "notifProblemEnable": "Could not turn on notifications. Try again.",
+  "notifProblemDisable": "Could not turn off notifications.",
+  "notifProblemRevoke": "Could not remove the device.",
+  "notifProblemPreferences": "Could not save the preferences."
 }

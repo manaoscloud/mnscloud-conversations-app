@@ -819,6 +819,186 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'In Safari, tap Share and then \"Add to Home Screen\".'**
   String get installIosSteps;
+
+  /// No description provided for @alertsMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts and notifications'**
+  String get alertsMenu;
+
+  /// No description provided for @alertsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Alerts'**
+  String get alertsTitle;
+
+  /// No description provided for @notifStatusUnsupported.
+  ///
+  /// In en, this message translates to:
+  /// **'This browser does not support push notifications.'**
+  String get notifStatusUnsupported;
+
+  /// No description provided for @notifStatusNeedsInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'On iPhone and iPad, notifications only work with the app installed on the Home Screen. Tap Share and “Add to Home Screen”, open the app from there and come back to this screen.'**
+  String get notifStatusNeedsInstall;
+
+  /// No description provided for @notifStatusDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are blocked in this browser. To turn them on, open the site settings (padlock next to the address), allow Notifications and reload the page.'**
+  String get notifStatusDenied;
+
+  /// No description provided for @notifStatusOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are off on this device.'**
+  String get notifStatusOff;
+
+  /// No description provided for @notifStatusEnabling.
+  ///
+  /// In en, this message translates to:
+  /// **'Turning on…'**
+  String get notifStatusEnabling;
+
+  /// No description provided for @notifStatusActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications are on for this device.'**
+  String get notifStatusActive;
+
+  /// No description provided for @notifEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on notifications'**
+  String get notifEnable;
+
+  /// No description provided for @notifDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off on this device'**
+  String get notifDisable;
+
+  /// No description provided for @notifRecheck.
+  ///
+  /// In en, this message translates to:
+  /// **'Check again'**
+  String get notifRecheck;
+
+  /// No description provided for @notifDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'My devices'**
+  String get notifDevices;
+
+  /// No description provided for @notifNoDevices.
+  ///
+  /// In en, this message translates to:
+  /// **'No registered devices.'**
+  String get notifNoDevices;
+
+  /// No description provided for @notifThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get notifThisDevice;
+
+  /// No description provided for @notifRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove device'**
+  String get notifRevoke;
+
+  /// No description provided for @notifLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen {date}'**
+  String notifLastSeen(String date);
+
+  /// No description provided for @notifPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'What to notify'**
+  String get notifPreferences;
+
+  /// No description provided for @notifPrefAssigned.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversations assigned to me'**
+  String get notifPrefAssigned;
+
+  /// No description provided for @notifPrefMentions.
+  ///
+  /// In en, this message translates to:
+  /// **'Mentions'**
+  String get notifPrefMentions;
+
+  /// No description provided for @notifSoon.
+  ///
+  /// In en, this message translates to:
+  /// **'Coming soon'**
+  String get notifSoon;
+
+  /// No description provided for @notifPrefTransfers.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfers to me'**
+  String get notifPrefTransfers;
+
+  /// No description provided for @notifPrefTeamQueue.
+  ///
+  /// In en, this message translates to:
+  /// **'Team queue (new unassigned conversations)'**
+  String get notifPrefTeamQueue;
+
+  /// No description provided for @notifQuietHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Quiet hours'**
+  String get notifQuietHours;
+
+  /// No description provided for @notifQuietStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get notifQuietStart;
+
+  /// No description provided for @notifQuietEnd.
+  ///
+  /// In en, this message translates to:
+  /// **'End'**
+  String get notifQuietEnd;
+
+  /// No description provided for @notifProblemLoad.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load notifications.'**
+  String get notifProblemLoad;
+
+  /// No description provided for @notifProblemEnable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not turn on notifications. Try again.'**
+  String get notifProblemEnable;
+
+  /// No description provided for @notifProblemDisable.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not turn off notifications.'**
+  String get notifProblemDisable;
+
+  /// No description provided for @notifProblemRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not remove the device.'**
+  String get notifProblemRevoke;
+
+  /// No description provided for @notifProblemPreferences.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the preferences.'**
+  String get notifProblemPreferences;
 }
 
 class _AppLocalizationsDelegate

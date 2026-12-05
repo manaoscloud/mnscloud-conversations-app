@@ -119,5 +119,40 @@
   "updateHelp": "Hay una nueva versión lista. Actualice cuando no esté escribiendo un mensaje.",
   "versionUnsupported": "Esta versión de la app ya no es compatible. Actualice la app desde la tienda o con su administrador para continuar.",
   "installApp": "Instalar app",
-  "installIosSteps": "En Safari, toca Compartir y luego \"Agregar a pantalla de inicio\"."
+  "installIosSteps": "En Safari, toca Compartir y luego \"Agregar a pantalla de inicio\".",
+  "alertsMenu": "Alertas y notificaciones",
+  "alertsTitle": "Alertas",
+  "notifStatusUnsupported": "Este navegador no admite notificaciones push.",
+  "notifStatusNeedsInstall": "En iPhone y iPad, las notificaciones solo funcionan con la app instalada en la pantalla de inicio. Toque Compartir y “Añadir a pantalla de inicio”, abra la app desde allí y vuelva a esta pantalla.",
+  "notifStatusDenied": "Las notificaciones están bloqueadas en este navegador. Para activarlas, abra la configuración del sitio (candado junto a la dirección), permita Notificaciones y recargue la página.",
+  "notifStatusOff": "Las notificaciones están desactivadas en este dispositivo.",
+  "notifStatusEnabling": "Activando…",
+  "notifStatusActive": "Notificaciones activas en este dispositivo.",
+  "notifEnable": "Activar notificaciones",
+  "notifDisable": "Desactivar en este dispositivo",
+  "notifRecheck": "Comprobar de nuevo",
+  "notifDevices": "Mis dispositivos",
+  "notifNoDevices": "Ningún dispositivo registrado.",
+  "notifThisDevice": "Este dispositivo",
+  "notifRevoke": "Quitar dispositivo",
+  "notifLastSeen": "Visto el {date}",
+  "@notifLastSeen": {
+    "placeholders": {
+      "date": {"type": "String"}
+    }
+  },
+  "notifPreferences": "Qué avisar",
+  "notifPrefAssigned": "Conversaciones asignadas a mí",
+  "notifPrefMentions": "Menciones",
+  "notifSoon": "Próximamente",
+  "notifPrefTransfers": "Transferencias hacia mí",
+  "notifPrefTeamQueue": "Cola del equipo (conversaciones nuevas sin responsable)",
+  "notifQuietHours": "Horario silencioso",
+  "notifQuietStart": "Inicio",
+  "notifQuietEnd": "Fin",
+  "notifProblemLoad": "No se pudieron cargar las notificaciones.",
+  "notifProblemEnable": "No se pudieron activar las notificaciones. Inténtelo de nuevo.",
+  "notifProblemDisable": "No se pudieron desactivar las notificaciones.",
+  "notifProblemRevoke": "No se pudo quitar el dispositivo.",
+  "notifProblemPreferences": "No se pudieron guardar las preferencias."
 }
