@@ -79,6 +79,7 @@ class _InboxPageState extends State<InboxPage> {
       InboxNotice.voiceUnsupported => l.noticeVoiceUnsupported,
       InboxNotice.fileInfected => l.noticeFileInfected,
       InboxNotice.fileScanTooLarge => l.noticeFileScanTooLarge,
+      InboxNotice.fileScanRejected => l.noticeFileScanRejected,
       InboxNotice.scanUnavailable => l.noticeScanUnavailable,
     };
     final messenger = ScaffoldMessenger.maybeOf(context);

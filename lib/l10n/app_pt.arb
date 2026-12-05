@@ -210,5 +210,6 @@
   "noticeVoiceUnsupported": "A gravação de áudio não está disponível neste navegador.",
   "noticeFileInfected": "Arquivo bloqueado pelo antivírus.",
   "noticeFileScanTooLarge": "Arquivo grande demais.",
+  "noticeFileScanRejected": "Arquivo recusado pela verificação de segurança.",
   "noticeScanUnavailable": "Verificação de segurança indisponível, tente novamente."
 }

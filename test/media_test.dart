@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -372,6 +373,7 @@ void main() {
     for (final (code, status, notice) in [
       (fileInfectedCode, 422, InboxNotice.fileInfected),
       (fileScanTooLargeCode, 413, InboxNotice.fileScanTooLarge),
+      (fileScanRejectedCode, 422, InboxNotice.fileScanRejected),
       (scanUnavailableCode, 503, InboxNotice.scanUnavailable),
     ]) {
       test('$code maps to its own notice', () async {
@@ -493,6 +495,38 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a failed media explains why from CnmError', (tester) async {
+      final backend = mediaBackend([
+        {
+          ...mediaMessage('f1', 'image', importState: 'failed'),
+          'CnmError': 'infected',
+        },
+        {
+          ...mediaMessage('f2', 'image', importState: 'failed'),
+          'CnmError': 'media_too_large',
+        },
+        {
+          ...mediaMessage('f3', 'image', importState: 'failed'),
+          'CnmError': 'rejected',
+        },
+        {
+          ...mediaMessage('f4', 'image', importState: 'failed'),
+          'CnmError': 'whatever',
+        },
+      ]);
+      final controller = controllerFor(backend);
+      addTearDown(controller.dispose);
+      await pumpInbox(tester, controller);
+      await openC1(tester);
+      expect(find.text('Arquivo bloqueado pelo antivírus.'), findsOneWidget);
+      expect(find.text('Arquivo grande demais.'), findsOneWidget);
+      expect(
+        find.text('Arquivo recusado pela verificação de segurança.'),
+        findsOneWidget,
+      );
+      expect(find.text('Mídia indisponível'), findsOneWidget);
+    });
 
     testWidgets('tapping the thumbnail opens the viewer with download', (
       tester,
@@ -746,6 +780,51 @@ void main() {
         hasLength(1),
       );
     });
+
+    testWidgets(
+      'a quick press released before the microphone is ready drops it',
+      (tester) async {
+        final (_, backend) = await composerOpen(tester);
+        platform.startGate = Completer<void>();
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(const Key('voiceRecord'))),
+        );
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        await gesture.up();
+        await tester.pump();
+        platform.startGate!.complete();
+        await tester.pumpAndSettle();
+        expect(platform.recording.cancelled, isTrue);
+        expect(find.byKey(const Key('recordingBar')), findsNothing);
+        expect(backend.where('POST', 'conversations/c1/attachments'), isEmpty);
+      },
+    );
+
+    testWidgets(
+      'released during the permission prompt for over 1 s still sends',
+      (tester) async {
+        final (_, backend) = await composerOpen(tester);
+        platform.startGate = Completer<void>();
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(const Key('voiceRecord'))),
+        );
+        await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+        // The press clock is a real Stopwatch.
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 1100)),
+        );
+        await gesture.up();
+        await tester.pump();
+        platform.startGate!.complete();
+        await tester.pumpAndSettle();
+        expect(platform.recording.stopped, isTrue);
+        expect(find.byKey(const Key('recordingBar')), findsNothing);
+        expect(
+          backend.where('POST', 'conversations/c1/attachments'),
+          hasLength(1),
+        );
+      },
+    );
 
     testWidgets('a denied microphone explains instead of recording', (
       tester,

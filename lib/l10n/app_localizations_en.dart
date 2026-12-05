@@ -653,5 +653,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noticeFileScanTooLarge => 'File too large.';
 
   @override
+  String get noticeFileScanRejected => 'File rejected by the security check.';
+
+  @override
   String get noticeScanUnavailable => 'Security check unavailable, try again.';
 }

@@ -21,6 +21,9 @@ class FakeMediaPlatform implements MediaPlatform {
   final FakeRecording recording = FakeRecording();
   int startCount = 0;
 
+  /// When set, `startRecording` waits for it (a permission prompt still open).
+  Completer<void>? startGate;
+
   final List<({String name, int size})> saved = [];
   final List<FakeAudio> audios = [];
 
@@ -41,6 +44,8 @@ class FakeMediaPlatform implements MediaPlatform {
   Future<VoiceRecording> startRecording() async {
     startCount++;
     final error = recordError;
+    final gate = startGate;
+    if (gate != null) await gate.future;
     if (error != null) throw error;
     return recording;
   }

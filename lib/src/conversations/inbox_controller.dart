@@ -21,6 +21,7 @@ const storageUnavailableCode = 'CONVERSATION_STORAGE_UNAVAILABLE';
 /// File protection codes (antivirus policy): the upload is refused and nothing is stored.
 const fileInfectedCode = 'FILE_SCAN_INFECTED';
 const fileScanTooLargeCode = 'FILE_SCAN_TOO_LARGE';
+const fileScanRejectedCode = 'FILE_SCAN_REJECTED';
 const scanUnavailableCode = 'DOCUMENT_SCAN_UNAVAILABLE';
 
 enum ReplyKind { reply, note }
@@ -48,6 +49,7 @@ enum InboxNotice {
   voiceUnsupported,
   fileInfected,
   fileScanTooLarge,
+  fileScanRejected,
   scanUnavailable,
 }
 
@@ -581,6 +583,9 @@ class InboxController extends ChangeNotifier {
       } else if (error.code == fileScanTooLargeCode) {
         _pendingMedia = null;
         _emit(InboxNotice.fileScanTooLarge);
+      } else if (error.code == fileScanRejectedCode) {
+        _pendingMedia = null;
+        _emit(InboxNotice.fileScanRejected);
       } else if (error.code == scanUnavailableCode) {
         _emit(InboxNotice.scanUnavailable);
       } else if (error.status == 413) {

@@ -52,6 +52,9 @@ class _ComposerState extends State<Composer> {
   VoiceRecording? _recording;
   bool _starting = false;
   bool _holdMode = false;
+  // Finger lifted while the microphone was still starting (permission prompt, quick press).
+  bool _releasedWhileStarting = false;
+  final Stopwatch _press = Stopwatch();
   Timer? _ticker;
   final Stopwatch _clock = Stopwatch();
   Duration _elapsed = Duration.zero;
@@ -203,11 +206,27 @@ class _ComposerState extends State<Composer> {
   Future<void> _startVoice({bool hold = false}) async {
     if (_recording != null || _starting) return;
     _starting = true;
+    _releasedWhileStarting = false;
+    _press
+      ..reset()
+      ..start();
     final controller = widget.controller;
     try {
       final recording = await mediaPlatform.startRecording();
       if (!mounted) {
         await recording.cancel();
+        return;
+      }
+      final released = hold && _releasedWhileStarting;
+      if (released) {
+        // The finger is already up: a quick press is dropped, a long one is sent (>= 1 s).
+        if (_press.elapsed < const Duration(seconds: 1)) {
+          await recording.cancel();
+          return;
+        }
+        _recording = recording;
+        _starting = false;
+        unawaited(_finishVoice());
         return;
       }
       _clock
@@ -227,6 +246,7 @@ class _ComposerState extends State<Composer> {
       controller.announce(InboxNotice.voiceUnsupported);
     } finally {
       _starting = false;
+      _press.stop();
     }
   }
 
@@ -515,7 +535,11 @@ class _ComposerState extends State<Composer> {
                         onStart: ({required bool hold}) =>
                             unawaited(_startVoice(hold: hold)),
                         onRelease: () {
-                          if (_holdMode) unawaited(_finishVoice());
+                          if (_holdMode) {
+                            unawaited(_finishVoice());
+                          } else if (_starting) {
+                            _releasedWhileStarting = true;
+                          }
                         },
                       ),
                     if (_recording == null)

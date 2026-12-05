@@ -663,6 +663,10 @@ class AppLocalizationsEs extends AppLocalizations {
   String get noticeFileScanTooLarge => 'Archivo demasiado grande.';
 
   @override
+  String get noticeFileScanRejected =>
+      'Archivo rechazado por la verificación de seguridad.';
+
+  @override
   String get noticeScanUnavailable =>
       'Verificación de seguridad no disponible, inténtalo de nuevo.';
 }

@@ -1306,6 +1306,12 @@ abstract class AppLocalizations {
   /// **'File too large.'**
   String get noticeFileScanTooLarge;
 
+  /// No description provided for @noticeFileScanRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'File rejected by the security check.'**
+  String get noticeFileScanRejected;
+
   /// No description provided for @noticeScanUnavailable.
   ///
   /// In en, this message translates to:

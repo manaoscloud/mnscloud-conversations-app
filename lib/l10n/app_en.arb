@@ -236,5 +236,6 @@
   "noticeVoiceUnsupported": "Voice recording is not available in this browser.",
   "noticeFileInfected": "File blocked by the antivirus.",
   "noticeFileScanTooLarge": "File too large.",
+  "noticeFileScanRejected": "File rejected by the security check.",
   "noticeScanUnavailable": "Security check unavailable, try again."
 }

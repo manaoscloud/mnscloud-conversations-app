@@ -210,5 +210,6 @@
   "noticeVoiceUnsupported": "La grabación de audio no está disponible en este navegador.",
   "noticeFileInfected": "Archivo bloqueado por el antivirus.",
   "noticeFileScanTooLarge": "Archivo demasiado grande.",
+  "noticeFileScanRejected": "Archivo rechazado por la verificación de seguridad.",
   "noticeScanUnavailable": "Verificación de seguridad no disponible, inténtalo de nuevo."
 }

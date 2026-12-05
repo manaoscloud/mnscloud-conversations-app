@@ -66,7 +66,12 @@ class MessageMedia extends StatelessWidget {
         return _StateRow(
           key: Key('mediaFailed-${message.uuid}'),
           icon: Icon(Icons.broken_image_outlined, size: 18, color: color),
-          text: l.mediaUnavailable,
+          text: switch (message.error) {
+            'file_too_large' || 'media_too_large' => l.noticeFileScanTooLarge,
+            'infected' => l.noticeFileInfected,
+            'rejected' || 'media_invalid' => l.noticeFileScanRejected,
+            _ => l.mediaUnavailable,
+          },
           color: color,
         );
       }
