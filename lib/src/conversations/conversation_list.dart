@@ -27,16 +27,24 @@ class ConversationListPane extends StatefulWidget {
 
 class _ConversationListPaneState extends State<ConversationListPane> {
   final TextEditingController _search = TextEditingController();
+  final FocusNode _searchFocus = FocusNode();
   Timer? _debounce;
+  StreamSubscription<void>? _focusRequests;
 
   @override
   void initState() {
     super.initState();
     _search.text = widget.controller.search;
+    // The App's `focus` command: the search field when no conversation is open.
+    _focusRequests = widget.controller.focusRequests.listen((_) {
+      if (widget.controller.selected == null) _searchFocus.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    unawaited(_focusRequests?.cancel());
+    _searchFocus.dispose();
     _debounce?.cancel();
     _search.dispose();
     super.dispose();
@@ -72,6 +80,7 @@ class _ConversationListPaneState extends State<ConversationListPane> {
               child: TextField(
                 key: const Key('inboxSearch'),
                 controller: _search,
+                focusNode: _searchFocus,
                 onChanged: _onSearchChanged,
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(

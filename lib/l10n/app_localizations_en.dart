@@ -345,6 +345,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get contactNoLinks => 'Not linked to a customer or CRM record.';
 
   @override
+  String get callContact => 'Call contact';
+
+  @override
+  String get minimizePanel => 'Minimize';
+
+  @override
   String get openInApp => 'Open in App';
 
   @override

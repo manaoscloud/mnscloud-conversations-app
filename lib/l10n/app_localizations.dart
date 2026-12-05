@@ -742,6 +742,18 @@ abstract class AppLocalizations {
   /// **'Not linked to a customer or CRM record.'**
   String get contactNoLinks;
 
+  /// No description provided for @callContact.
+  ///
+  /// In en, this message translates to:
+  /// **'Call contact'**
+  String get callContact;
+
+  /// No description provided for @minimizePanel.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get minimizePanel;
+
   /// No description provided for @openInApp.
   ///
   /// In en, this message translates to:

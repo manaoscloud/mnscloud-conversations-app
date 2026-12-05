@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../core/browser.dart' as browser;
+import '../embed/embed_scope.dart';
 import 'conversations_api.dart';
 import 'models.dart';
 import 'presentation.dart';
@@ -29,6 +30,17 @@ class ContactPanel extends StatelessWidget {
     final c = conversation;
     final color = channelColor(c.channel, scheme);
     final open = openInApp ?? browser.openInNewTab;
+    final bridge = EmbedScope.of(context);
+    // Embedded in the App: the App opens the record in its main window (bridge `open-in-app`).
+    final (String, String)? record = bridge == null
+        ? null
+        : c.customerUuid != null
+        ? ('customer', c.customerUuid!)
+        : c.crmContactUuid != null
+        ? ('crm-contact', c.crmContactUuid!)
+        : c.crmLeadUuid != null
+        ? ('crm-lead', c.crmLeadUuid!)
+        : null;
 
     Widget row(String label, String? value) {
       if (value == null || value.isEmpty) return const SizedBox.shrink();
@@ -97,13 +109,15 @@ class ContactPanel extends StatelessWidget {
         row(l.contactCustomer, c.customerName),
         row(l.contactCrmContact, c.crmContactName),
         row(l.contactCrmLead, c.crmLeadName),
-        if (c.customerUuid != null) ...[
+        if (bridge != null ? record != null : c.customerUuid != null) ...[
           const SizedBox(height: 8),
           OutlinedButton.icon(
             key: const Key('openInApp'),
             icon: const Icon(Icons.open_in_new, size: 18),
             label: Text(l.openInApp),
-            onPressed: () => open(appCustomerPath(c.customerUuid!)),
+            onPressed: () => record != null
+                ? bridge!.sendOpenInApp(record.$1, record.$2)
+                : open(appCustomerPath(c.customerUuid!)),
           ),
         ],
       ],
@@ -117,6 +131,7 @@ Future<void> showContactSheet(
   ConversationItem conversation, {
   void Function(String path)? openInApp,
 }) {
+  final bridge = EmbedScope.of(context);
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -124,7 +139,9 @@ Future<void> showContactSheet(
     constraints: BoxConstraints(
       maxHeight: MediaQuery.sizeOf(context).height * 0.8,
     ),
-    builder: (context) =>
-        ContactPanel(conversation: conversation, openInApp: openInApp),
+    builder: (context) => EmbedScope(
+      bridge: bridge,
+      child: ContactPanel(conversation: conversation, openInApp: openInApp),
+    ),
   );
 }

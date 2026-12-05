@@ -9,6 +9,9 @@ import '../conversations/conversations_api.dart';
 import '../conversations/inbox_controller.dart';
 import '../conversations/inbox_page.dart';
 import '../core/browser.dart' as browser;
+import '../embed/embed_bridge.dart';
+import '../embed/embed_scope.dart';
+import '../version/app_build_info.dart';
 import '../pwa/install_app_button.dart';
 import 'app_locale.dart';
 
@@ -95,11 +98,15 @@ class AppShell extends StatefulWidget {
     required this.session,
     this.realtime = true,
     this.openInApp,
+    this.embed,
   });
 
   final SessionController session;
   final bool realtime;
   final void Function(String path)? openInApp;
+
+  /// Bridge to the App (tests); by default the one of the page (`?embed=app|popout`), if any.
+  final EmbedBridge? embed;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -109,6 +116,11 @@ class _AppShellState extends State<AppShell> {
   late InboxController _inbox;
   late String _environmentUuid;
   int _badge = -1;
+  EmbedBridge? _bridge;
+  bool _ownsBridge = false;
+  StreamSubscription<String>? _assignments;
+  final GlobalKey<PopupMenuButtonState<EnvironmentAccess>> _environmentMenu =
+      GlobalKey<PopupMenuButtonState<EnvironmentAccess>>();
 
   SessionController get _session => widget.session;
 
@@ -126,15 +138,59 @@ class _AppShellState extends State<AppShell> {
     _inbox = _createInbox();
     _inbox.addListener(_syncBadge);
     _session.addListener(_onSession);
+    _bridge = widget.embed;
+    if (_bridge == null) {
+      _bridge = EmbedBridge.create();
+      _ownsBridge = _bridge != null;
+    }
+    final bridge = _bridge;
+    if (bridge != null) {
+      bridge.commands = EmbedCommands(
+        onOpenConversation: (uuid) => unawaited(_inbox.openByUuid(uuid)),
+        onFocus: () => _inbox.requestFocus(),
+        onEnvironment: _onEnvironmentCommand,
+      );
+      _listenAssignments();
+      // Sent once, when the session and the environment are known.
+      bridge.sendReady(
+        version: appBuildInfo.version,
+        environmentUuid: _environmentUuid,
+      );
+    }
   }
 
   @override
   void dispose() {
+    unawaited(_assignments?.cancel());
+    if (_ownsBridge) {
+      _bridge?.dispose();
+    } else {
+      _bridge?.commands = const EmbedCommands();
+    }
     _session.removeListener(_onSession);
     _inbox.removeListener(_syncBadge);
     _inbox.dispose();
     browser.setAppBadge(0);
     super.dispose();
+  }
+
+  void _listenAssignments() {
+    unawaited(_assignments?.cancel());
+    _assignments = _inbox.assignments.listen(
+      (uuid) => _bridge?.sendAssignment(uuid),
+    );
+  }
+
+  /// The App switched environment: follow it when the user has access, otherwise show the normal
+  /// environment selector.
+  void _onEnvironmentCommand(String uuid) {
+    for (final environment in _session.environments) {
+      if (environment.uuid == uuid) {
+        _session.selectEnvironment(environment);
+        return;
+      }
+    }
+    _environmentMenu.currentState?.showButtonMenu();
   }
 
   void _onSession() {
@@ -147,6 +203,7 @@ class _AppShellState extends State<AppShell> {
       _badge = -1;
       _inbox = _createInbox();
       _inbox.addListener(_syncBadge);
+      if (_bridge != null) _listenAssignments();
     });
     // The old page is gone after this frame: only then is its controller released.
     WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
@@ -154,7 +211,15 @@ class _AppShellState extends State<AppShell> {
 
   /// The unread summary is the app badge (`navigator.setAppBadge` where the browser has it).
   void _syncBadge() {
-    final count = _inbox.unread.assignedUnread;
+    final unread = _inbox.unread;
+    if (_inbox.unreadLoaded) {
+      _bridge?.sendUnread(
+        assignedUnread: unread.assignedUnread,
+        unassignedOpen: unread.unassignedOpen,
+        assignedOpen: unread.assignedOpen,
+      );
+    }
+    final count = unread.assignedUnread;
     if (count == _badge) return;
     _badge = count;
     browser.setAppBadge(count);
@@ -162,27 +227,45 @@ class _AppShellState extends State<AppShell> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        titleSpacing: 12,
-        title: _Title(session: _session),
-        actions: [
-          ListenableBuilder(
-            listenable: _inbox,
-            builder: (context, _) => _UnreadSummary(controller: _inbox),
+    final bridge = _bridge;
+    final l = AppLocalizations.of(context)!;
+    return EmbedScope(
+      bridge: bridge,
+      child: Scaffold(
+        appBar: AppBar(
+          // Embedded in the App dock: a compact header (no logo, smaller bar).
+          toolbarHeight: bridge == null ? null : 48,
+          titleSpacing: 12,
+          title: _Title(session: _session, compact: bridge != null),
+          actions: [
+            ListenableBuilder(
+              listenable: _inbox,
+              builder: (context, _) => _UnreadSummary(controller: _inbox),
+            ),
+            if (_session.canSwitchEnvironment)
+              _EnvironmentMenu(
+                key: const Key('environmentMenu'),
+                menuKey: _environmentMenu,
+                session: _session,
+              ),
+            if (bridge == null) const InstallAppButton(),
+            _AccountMenu(session: _session),
+            if (bridge != null && !bridge.popout)
+              IconButton(
+                key: const Key('minimizePanel'),
+                tooltip: l.minimizePanel,
+                icon: const Icon(Icons.minimize),
+                onPressed: bridge.sendMinimize,
+              ),
+            const SizedBox(width: 4),
+          ],
+        ),
+        body: SafeArea(
+          child: InboxPage(
+            key: ValueKey('inbox-$_environmentUuid'),
+            controller: _inbox,
+            openInApp: widget.openInApp,
           ),
-          if (_session.canSwitchEnvironment)
-            _EnvironmentMenu(session: _session),
-          const InstallAppButton(),
-          _AccountMenu(session: _session),
-          const SizedBox(width: 4),
-        ],
-      ),
-      body: SafeArea(
-        child: InboxPage(
-          key: ValueKey('inbox-$_environmentUuid'),
-          controller: _inbox,
-          openInApp: widget.openInApp,
         ),
       ),
     );
@@ -190,9 +273,10 @@ class _AppShellState extends State<AppShell> {
 }
 
 class _Title extends StatelessWidget {
-  const _Title({required this.session});
+  const _Title({required this.session, this.compact = false});
 
   final SessionController session;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -201,7 +285,7 @@ class _Title extends StatelessWidget {
     return ValueListenableBuilder<Brand?>(
       valueListenable: appBrand,
       builder: (context, brand, _) {
-        final logo = brand?.logoUrl;
+        final logo = compact ? null : brand?.logoUrl;
         return Row(
           children: [
             if (logo != null) ...[
@@ -267,15 +351,20 @@ class _UnreadSummary extends StatelessWidget {
 }
 
 class _EnvironmentMenu extends StatelessWidget {
-  const _EnvironmentMenu({required this.session});
+  const _EnvironmentMenu({
+    super.key,
+    required this.session,
+    required this.menuKey,
+  });
 
   final SessionController session;
+  final GlobalKey<PopupMenuButtonState<EnvironmentAccess>> menuKey;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     return PopupMenuButton<EnvironmentAccess>(
-      key: const Key('environmentMenu'),
+      key: menuKey,
       tooltip: l.environment,
       icon: const Icon(Icons.business_outlined),
       onSelected: session.selectEnvironment,

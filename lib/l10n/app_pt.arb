@@ -107,6 +107,8 @@
   "contactCrmContact": "Contato do CRM",
   "contactCrmLead": "Lead do CRM",
   "contactNoLinks": "Sem vínculo com cliente ou registro do CRM.",
+  "callContact": "Ligar para o contato",
+  "minimizePanel": "Minimizar",
   "openInApp": "Abrir no App",
   "unreadSummaryTooltip": "Minhas não lidas: {mine} · Na fila: {queue}",
   "importantUpdate": "Atualização importante",
