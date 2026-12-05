@@ -483,4 +483,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get notifProblemPreferences => 'Could not save the preferences.';
+
+  @override
+  String get notifTimeZone => 'Time zone';
+
+  @override
+  String get notifProblemRevokedByAdmin =>
+      'This device was disconnected by the administrator.';
+
+  @override
+  String get notifProblemDeviceLimit =>
+      'Device limit reached. Remove a device from the list and try again.';
 }

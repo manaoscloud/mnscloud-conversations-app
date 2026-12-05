@@ -490,4 +490,15 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get notifProblemPreferences =>
       'No se pudieron guardar las preferencias.';
+
+  @override
+  String get notifTimeZone => 'Zona horaria';
+
+  @override
+  String get notifProblemRevokedByAdmin =>
+      'Este dispositivo fue desconectado por el administrador.';
+
+  @override
+  String get notifProblemDeviceLimit =>
+      'Límite de dispositivos alcanzado. Quite un dispositivo de la lista e inténtelo de nuevo.';
 }

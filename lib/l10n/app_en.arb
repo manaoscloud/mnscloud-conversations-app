@@ -180,5 +180,8 @@
   "notifProblemEnable": "Could not turn on notifications. Try again.",
   "notifProblemDisable": "Could not turn off notifications.",
   "notifProblemRevoke": "Could not remove the device.",
-  "notifProblemPreferences": "Could not save the preferences."
+  "notifProblemPreferences": "Could not save the preferences.",
+  "notifTimeZone": "Time zone",
+  "notifProblemRevokedByAdmin": "This device was disconnected by the administrator.",
+  "notifProblemDeviceLimit": "Device limit reached. Remove a device from the list and try again."
 }

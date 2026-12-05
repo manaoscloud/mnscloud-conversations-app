@@ -999,6 +999,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Could not save the preferences.'**
   String get notifProblemPreferences;
+
+  /// No description provided for @notifTimeZone.
+  ///
+  /// In en, this message translates to:
+  /// **'Time zone'**
+  String get notifTimeZone;
+
+  /// No description provided for @notifProblemRevokedByAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'This device was disconnected by the administrator.'**
+  String get notifProblemRevokedByAdmin;
+
+  /// No description provided for @notifProblemDeviceLimit.
+  ///
+  /// In en, this message translates to:
+  /// **'Device limit reached. Remove a device from the list and try again.'**
+  String get notifProblemDeviceLimit;
 }
 
 class _AppLocalizationsDelegate

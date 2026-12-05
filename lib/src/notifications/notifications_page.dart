@@ -72,6 +72,8 @@ String problemText(AppLocalizations l, NotificationProblem problem) =>
       NotificationProblem.disableFailed => l.notifProblemDisable,
       NotificationProblem.revokeFailed => l.notifProblemRevoke,
       NotificationProblem.preferencesFailed => l.notifProblemPreferences,
+      NotificationProblem.deviceRevokedByAdmin => l.notifProblemRevokedByAdmin,
+      NotificationProblem.deviceLimit => l.notifProblemDeviceLimit,
     };
 
 class _ProblemBanner extends StatelessWidget {
@@ -373,6 +375,32 @@ class _PreferencesSection extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        if (preferences.quietEnabled)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: DropdownButtonFormField<String>(
+              key: const Key('quietTimeZone'),
+              isExpanded: true,
+              decoration: InputDecoration(labelText: l.notifTimeZone),
+              initialValue: notificationTimeZones.contains(preferences.timeZone)
+                  ? preferences.timeZone
+                  : defaultNotificationTimeZone,
+              items: [
+                for (final zone in notificationTimeZones)
+                  DropdownMenuItem(value: zone, child: Text(zone)),
+              ],
+              onChanged: busy
+                  ? null
+                  : (zone) {
+                      if (zone == null) return;
+                      unawaited(
+                        controller.updatePreferences(
+                          (p) => p.copyWith(timeZone: zone),
+                        ),
+                      );
+                    },
+            ),
           ),
       ],
     );

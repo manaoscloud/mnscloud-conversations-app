@@ -154,5 +154,8 @@
   "notifProblemEnable": "Não foi possível ativar as notificações. Tente novamente.",
   "notifProblemDisable": "Não foi possível desativar as notificações.",
   "notifProblemRevoke": "Não foi possível remover o aparelho.",
-  "notifProblemPreferences": "Não foi possível salvar as preferências."
+  "notifProblemPreferences": "Não foi possível salvar as preferências.",
+  "notifTimeZone": "Fuso horário",
+  "notifProblemRevokedByAdmin": "Este aparelho foi desconectado pelo administrador.",
+  "notifProblemDeviceLimit": "Limite de aparelhos atingido. Remova um aparelho da lista e tente novamente."
 }

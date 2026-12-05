@@ -7,6 +7,27 @@ const notificationsApp = 'conversations-app';
 /// Default time zone of the quiet hours (the server default, kept when the API sends none).
 const defaultNotificationTimeZone = 'America/Manaus';
 
+/// The only time zones the quiet hours accept: the Brazilian IANA zones plus UTC.
+const notificationTimeZones = <String>[
+  'America/Noronha',
+  'America/Belem',
+  'America/Fortaleza',
+  'America/Recife',
+  'America/Araguaina',
+  'America/Maceio',
+  'America/Bahia',
+  'America/Sao_Paulo',
+  'America/Campo_Grande',
+  'America/Cuiaba',
+  'America/Santarem',
+  'America/Porto_Velho',
+  'America/Boa_Vista',
+  'America/Manaus',
+  'America/Eirunepe',
+  'America/Rio_Branco',
+  'UTC',
+];
+
 String? _string(Map<dynamic, dynamic> map, List<String> keys) {
   for (final key in keys) {
     final value = map[key];

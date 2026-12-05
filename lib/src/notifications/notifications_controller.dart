@@ -39,6 +39,12 @@ enum NotificationProblem {
   disableFailed,
   revokeFailed,
   preferencesFailed,
+
+  /// 403 `NOTIFICATION_DEVICE_REVOKED_BY_ADMIN`: an administrator disconnected this device. Not retried.
+  deviceRevokedByAdmin,
+
+  /// 409 `NOTIFICATION_DEVICE_LIMIT`: the user has the maximum number of devices.
+  deviceLimit,
 }
 
 /// State machine of the notification onboarding, the devices list and the preferences.
@@ -129,7 +135,14 @@ class NotificationsController extends ChangeNotifier {
         return;
       } on ApiException catch (error) {
         if (error.isUnauthorized) return;
-        _problem = NotificationProblem.loadFailed;
+        final problem = _registrationProblem(error);
+        _problem = problem == NotificationProblem.enableFailed
+            ? NotificationProblem.loadFailed
+            : problem;
+        // An admin revoked this device: drop the browser subscription, never re-register it.
+        if (problem == NotificationProblem.deviceRevokedByAdmin) {
+          await push.unsubscribe();
+        }
       }
     }
     _status = NotificationStatus.off;
@@ -206,8 +219,18 @@ class NotificationsController extends ChangeNotifier {
       if (error.isUnauthorized) return;
       // The browser is subscribed but the server does not know it: drop it, the user can retry.
       await push.unsubscribe();
-      _fail(NotificationProblem.enableFailed, NotificationStatus.off);
+      _fail(_registrationProblem(error), NotificationStatus.off);
     }
+  }
+
+  static NotificationProblem _registrationProblem(ApiException error) {
+    if (error.code == 'NOTIFICATION_DEVICE_REVOKED_BY_ADMIN') {
+      return NotificationProblem.deviceRevokedByAdmin;
+    }
+    if (error.code == 'NOTIFICATION_DEVICE_LIMIT') {
+      return NotificationProblem.deviceLimit;
+    }
+    return NotificationProblem.enableFailed;
   }
 
   Future<void> _register(String subscriptionJson) async {

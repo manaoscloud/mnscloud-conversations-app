@@ -597,18 +597,21 @@ void main() {
       tester,
     ) async {
       final backend = shellBackend();
+      backend.json('GET', 'conversations/$convUuid', {
+        'data': conversationJson(convUuid, name: 'João Alves'),
+      });
       void Function(String url)? click;
       await pumpShellWithLink(tester, backend, onClick: (l) => click = l);
 
       // Same environment (Beta is the default): opens directly.
-      click!('/conversations-app/?conversation=c2&environment=$envB');
+      click!('/conversations-app/?conversation=$convUuid&environment=$envB');
       await tester.pumpAndSettle();
-      expect(backend.where('GET', 'conversations/c2'), hasLength(1));
+      expect(backend.where('GET', 'conversations/$convUuid'), hasLength(1));
 
       // Another environment the user can reach: switches, then opens there.
-      click!('/conversations-app/?conversation=c2&environment=$envA');
+      click!('/conversations-app/?conversation=$convUuid&environment=$envA');
       await tester.pumpAndSettle();
-      final calls = backend.where('GET', 'conversations/c2').toList();
+      final calls = backend.where('GET', 'conversations/$convUuid').toList();
       expect(calls, hasLength(2));
       expect(calls.last.headers['X-Environment-UUID'], envA);
     });
@@ -715,6 +718,49 @@ void main() {
       expect(put['quietStart'], '22:00');
       expect(put['quietEnd'], '07:00');
       expect(find.byKey(const Key('quietStart')), findsOneWidget);
+    });
+
+    for (final scenario in [
+      (403, 'NOTIFICATION_DEVICE_REVOKED_BY_ADMIN', 'desconectado pelo administrador'),
+      (409, 'NOTIFICATION_DEVICE_LIMIT', 'Limite de aparelhos'),
+    ]) {
+      testWidgets('registration answered ${scenario.$1} shows its message, no retry', (
+        tester,
+      ) async {
+        final backend = notificationsBackend();
+        backend.json('POST', 'notifications/devices', {
+          'status': 'error',
+          'code': scenario.$2,
+        }, status: scenario.$1);
+        final push = FakePush();
+        final controller = await pumpPage(tester, backend, push);
+        await tester.tap(find.byKey(const Key('notifEnable')));
+        await tester.pumpAndSettle();
+        expect(backend.where('POST', 'notifications/devices'), hasLength(1));
+        expect(controller.status, NotificationStatus.off);
+        expect(push.unsubscribed, 1);
+        expect(find.textContaining(scenario.$3), findsOneWidget);
+      });
+    }
+
+    testWidgets('quiet hours time zone offers only Brazilian zones and UTC', (tester) async {
+      final backend = notificationsBackend();
+      await pumpPage(tester, backend, FakePush(permissionState: 'unsupported'));
+      await tester.tap(find.byKey(const Key('prefQuiet')));
+      await tester.pumpAndSettle();
+      expect(find.text('America/Manaus'), findsOneWidget);
+      await tester.ensureVisible(find.byKey(const Key('quietTimeZone')));
+      await tester.tap(find.byKey(const Key('quietTimeZone')));
+      await tester.pumpAndSettle();
+      expect(find.text('America/New_York'), findsNothing);
+      await tester.tap(find.text('America/Sao_Paulo').last);
+      await tester.pumpAndSettle();
+      expect(
+        backend.where('PUT', 'notifications/preferences').last.json['timeZone'],
+        'America/Sao_Paulo',
+      );
+      expect(notificationTimeZones, contains('UTC'));
+      expect(notificationTimeZones.every((z) => z == 'UTC' || z.startsWith('America/')), isTrue);
     });
   });
 }

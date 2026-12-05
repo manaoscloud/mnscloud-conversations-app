@@ -489,4 +489,15 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get notifProblemPreferences =>
       'Não foi possível salvar as preferências.';
+
+  @override
+  String get notifTimeZone => 'Fuso horário';
+
+  @override
+  String get notifProblemRevokedByAdmin =>
+      'Este aparelho foi desconectado pelo administrador.';
+
+  @override
+  String get notifProblemDeviceLimit =>
+      'Limite de aparelhos atingido. Remova um aparelho da lista e tente novamente.';
 }
