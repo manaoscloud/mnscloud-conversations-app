@@ -7,6 +7,7 @@ import 'src/app/app_shell.dart';
 import 'src/auth/session.dart';
 import 'src/brand/brand.dart';
 import 'src/core/api_client.dart';
+import 'src/notifications/deep_link.dart';
 import 'src/version/app_update_controller.dart';
 import 'src/version/app_update_overlay.dart';
 
@@ -44,8 +45,10 @@ class ConversationsApp extends StatefulWidget {
 }
 
 class _ConversationsAppState extends State<ConversationsApp> {
+  // A notification click lands here with ?conversation=…&environment=… (identifiers only).
   late final SessionController _session =
-      widget.session ?? SessionController(ApiClient());
+      widget.session ??
+      SessionController(ApiClient(), deepLink: DeepLink.parse(Uri.base));
 
   @override
   void initState() {

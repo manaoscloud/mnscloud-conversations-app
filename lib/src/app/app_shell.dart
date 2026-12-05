@@ -11,8 +11,14 @@ import '../conversations/inbox_page.dart';
 import '../core/browser.dart' as browser;
 import '../embed/embed_bridge.dart';
 import '../embed/embed_scope.dart';
+import '../notifications/deep_link.dart';
+import '../notifications/notifications_api.dart';
+import '../notifications/notifications_controller.dart';
+import '../notifications/notifications_page.dart';
+import '../notifications/push_platform.dart';
 import '../version/app_build_info.dart';
 import '../pwa/install_app_button.dart';
+import '../pwa/pwa.dart';
 import 'app_locale.dart';
 
 /// Chooses what the user sees: the session check, the redirect to the App sign-in, an error with
@@ -99,6 +105,8 @@ class AppShell extends StatefulWidget {
     this.realtime = true,
     this.openInApp,
     this.embed,
+    this.onNotificationClick,
+    this.push,
   });
 
   final SessionController session;
@@ -107,6 +115,13 @@ class AppShell extends StatefulWidget {
 
   /// Bridge to the App (tests); by default the one of the page (`?embed=app|popout`), if any.
   final EmbedBridge? embed;
+
+  /// Registers the listener of a notification clicked while the app is open (tests); by default
+  /// the one of the PWA bridge.
+  final void Function(void Function(String url) listener)? onNotificationClick;
+
+  /// Web Push of the browser (tests); by default the PWA bridge.
+  final PushPlatform? push;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -119,6 +134,9 @@ class _AppShellState extends State<AppShell> {
   EmbedBridge? _bridge;
   bool _ownsBridge = false;
   StreamSubscription<String>? _assignments;
+  DeepLink? _pendingLink;
+  bool _closed = false;
+  late final BrowserDeviceSync _deviceSync;
   final GlobalKey<PopupMenuButtonState<EnvironmentAccess>> _environmentMenu =
       GlobalKey<PopupMenuButtonState<EnvironmentAccess>>();
 
@@ -138,6 +156,17 @@ class _AppShellState extends State<AppShell> {
     _inbox = _createInbox();
     _inbox.addListener(_syncBadge);
     _session.addListener(_onSession);
+    _deviceSync = BrowserDeviceSync(
+      api: NotificationsApi(_session.api),
+      push: widget.push,
+      locale: _pushLanguage(),
+    );
+    // Shared browser: the signed-in user takes this browser's endpoint over at once.
+    unawaited(_deviceSync.refresh());
+    // A notification opened the app: its conversation opens once the inbox exists.
+    final link = _session.takeDeepLink();
+    if (link != null) unawaited(_inbox.openByUuid(link.conversationUuid));
+    (widget.onNotificationClick ?? pwaOnNotificationClick)(_onNotificationClick);
     _bridge = widget.embed;
     if (_bridge == null) {
       _bridge = EmbedBridge.create();
@@ -161,6 +190,7 @@ class _AppShellState extends State<AppShell> {
 
   @override
   void dispose() {
+    _closed = true;
     unawaited(_assignments?.cancel());
     if (_ownsBridge) {
       _bridge?.dispose();
@@ -193,6 +223,53 @@ class _AppShellState extends State<AppShell> {
     _environmentMenu.currentState?.showButtonMenu();
   }
 
+  /// A notification was clicked while the app is open: switch environment when it names another
+  /// one the user can reach, then open the conversation. Anything else is ignored.
+  void _onNotificationClick(String url) {
+    if (_closed) return;
+    final link = DeepLink.parseUrl(url);
+    if (link == null) return;
+    final target = link.environmentUuid;
+    if (target == null || target == _environmentUuid) {
+      unawaited(_inbox.openByUuid(link.conversationUuid));
+      return;
+    }
+    for (final environment in _session.environments) {
+      if (environment.uuid == target) {
+        // The new inbox opens it (see _onSession).
+        _pendingLink = link;
+        _session.selectEnvironment(environment);
+        return;
+      }
+    }
+  }
+
+  /// The language of the notification texts: the chosen app language, or the browser language
+  /// when the app follows the system.
+  String _pushLanguage() => appLocale.value?.languageCode ?? browser.language();
+
+  Future<void> _signOut() async {
+    await _deviceSync.revokeForSignOut();
+    await _session.signOut();
+  }
+
+  void _openAlerts() {
+    final language = _pushLanguage();
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => NotificationsPage(
+            create: () => NotificationsController(
+              api: NotificationsApi(_session.api),
+              push: widget.push,
+              locale: language,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _onSession() {
     final environment = _session.environment;
     if (environment == null || environment.uuid == _environmentUuid) return;
@@ -205,6 +282,9 @@ class _AppShellState extends State<AppShell> {
       _inbox.addListener(_syncBadge);
       if (_bridge != null) _listenAssignments();
     });
+    final link = _pendingLink;
+    _pendingLink = null;
+    if (link != null) unawaited(_inbox.openByUuid(link.conversationUuid));
     // The old page is gone after this frame: only then is its controller released.
     WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
   }
@@ -228,7 +308,6 @@ class _AppShellState extends State<AppShell> {
   @override
   Widget build(BuildContext context) {
     final bridge = _bridge;
-    final l = AppLocalizations.of(context)!;
     return EmbedScope(
       bridge: bridge,
       child: Scaffold(
@@ -249,14 +328,11 @@ class _AppShellState extends State<AppShell> {
                 session: _session,
               ),
             if (bridge == null) const InstallAppButton(),
-            _AccountMenu(session: _session),
-            if (bridge != null && !bridge.popout)
-              IconButton(
-                key: const Key('minimizePanel'),
-                tooltip: l.minimizePanel,
-                icon: const Icon(Icons.minimize),
-                onPressed: bridge.sendMinimize,
-              ),
+            _AccountMenu(
+              session: _session,
+              onAlerts: _openAlerts,
+              onSignOut: _signOut,
+            ),
             const SizedBox(width: 4),
           ],
         ),
@@ -382,9 +458,15 @@ class _EnvironmentMenu extends StatelessWidget {
 }
 
 class _AccountMenu extends StatelessWidget {
-  const _AccountMenu({required this.session});
+  const _AccountMenu({
+    required this.session,
+    required this.onAlerts,
+    required this.onSignOut,
+  });
 
   final SessionController session;
+  final VoidCallback onAlerts;
+  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -395,7 +477,9 @@ class _AccountMenu extends StatelessWidget {
       tooltip: user.displayName,
       onSelected: (value) {
         if (value == 'signout') {
-          unawaited(session.signOut());
+          unawaited(onSignOut());
+        } else if (value == 'alerts') {
+          onAlerts();
         } else {
           setAppLocale(value == 'system' ? null : Locale(value));
         }
@@ -404,6 +488,18 @@ class _AccountMenu extends StatelessWidget {
         PopupMenuItem<String>(
           enabled: false,
           child: Text(l.signedInAs(user.displayName)),
+        ),
+        const PopupMenuDivider(),
+        PopupMenuItem<String>(
+          key: const Key('alertsMenu'),
+          value: 'alerts',
+          child: Row(
+            children: [
+              const Icon(Icons.notifications_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(child: Text(l.alertsMenu, overflow: TextOverflow.ellipsis)),
+            ],
+          ),
         ),
         const PopupMenuDivider(),
         PopupMenuItem<String>(value: 'system', child: Text(l.languageSystem)),
@@ -418,7 +514,7 @@ class _AccountMenu extends StatelessWidget {
             children: [
               const Icon(Icons.logout, size: 18),
               const SizedBox(width: 8),
-              Text(l.signOut),
+              Flexible(child: Text(l.signOut, overflow: TextOverflow.ellipsis)),
             ],
           ),
         ),

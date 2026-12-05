@@ -29,6 +29,12 @@ void Function() listenVisibility(void Function(bool visible) listener) => () {};
 /// `navigator.setAppBadge` where the browser has it; a count of 0 clears the badge.
 void setAppBadge(int count) {}
 
+/// `navigator.userAgent` (names the device in the device list); empty outside the browser.
+String userAgent() => '';
+
+/// `navigator.language` (the browser language, used when the app language follows the system).
+String language() => '';
+
 void setDocumentTitle(String title) {}
 
 /// HTTP client that always sends the session cookie.

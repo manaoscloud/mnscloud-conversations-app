@@ -387,4 +387,111 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get installIosSteps =>
       'In Safari, tap Share and then \"Add to Home Screen\".';
+
+  @override
+  String get alertsMenu => 'Alerts and notifications';
+
+  @override
+  String get alertsTitle => 'Alerts';
+
+  @override
+  String get notifStatusUnsupported =>
+      'This browser does not support push notifications.';
+
+  @override
+  String get notifStatusNeedsInstall =>
+      'On iPhone and iPad, notifications only work with the app installed on the Home Screen. Tap Share and “Add to Home Screen”, open the app from there and come back to this screen.';
+
+  @override
+  String get notifStatusDenied =>
+      'Notifications are blocked in this browser. To turn them on, open the site settings (padlock next to the address), allow Notifications and reload the page.';
+
+  @override
+  String get notifStatusOff => 'Notifications are off on this device.';
+
+  @override
+  String get notifStatusEnabling => 'Turning on…';
+
+  @override
+  String get notifStatusActive => 'Notifications are on for this device.';
+
+  @override
+  String get notifEnable => 'Turn on notifications';
+
+  @override
+  String get notifDisable => 'Turn off on this device';
+
+  @override
+  String get notifRecheck => 'Check again';
+
+  @override
+  String get notifDevices => 'My devices';
+
+  @override
+  String get notifNoDevices => 'No registered devices.';
+
+  @override
+  String get notifThisDevice => 'This device';
+
+  @override
+  String get notifRevoke => 'Remove device';
+
+  @override
+  String notifLastSeen(String date) {
+    return 'Last seen $date';
+  }
+
+  @override
+  String get notifPreferences => 'What to notify';
+
+  @override
+  String get notifPrefAssigned => 'Conversations assigned to me';
+
+  @override
+  String get notifPrefMentions => 'Mentions';
+
+  @override
+  String get notifSoon => 'Coming soon';
+
+  @override
+  String get notifPrefTransfers => 'Transfers to me';
+
+  @override
+  String get notifPrefTeamQueue => 'Team queue (new unassigned conversations)';
+
+  @override
+  String get notifQuietHours => 'Quiet hours';
+
+  @override
+  String get notifQuietStart => 'Start';
+
+  @override
+  String get notifQuietEnd => 'End';
+
+  @override
+  String get notifProblemLoad => 'Could not load notifications.';
+
+  @override
+  String get notifProblemEnable =>
+      'Could not turn on notifications. Try again.';
+
+  @override
+  String get notifProblemDisable => 'Could not turn off notifications.';
+
+  @override
+  String get notifProblemRevoke => 'Could not remove the device.';
+
+  @override
+  String get notifProblemPreferences => 'Could not save the preferences.';
+
+  @override
+  String get notifTimeZone => 'Time zone';
+
+  @override
+  String get notifProblemRevokedByAdmin =>
+      'This device was disconnected by the administrator.';
+
+  @override
+  String get notifProblemDeviceLimit =>
+      'Device limit reached. Remove a device from the list and try again.';
 }

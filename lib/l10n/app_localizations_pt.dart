@@ -389,4 +389,115 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String get installIosSteps =>
       'No Safari, toque em Compartilhar e depois em \"Adicionar à Tela de Início\".';
+
+  @override
+  String get alertsMenu => 'Alertas e notificações';
+
+  @override
+  String get alertsTitle => 'Alertas';
+
+  @override
+  String get notifStatusUnsupported =>
+      'Este navegador não oferece notificações push.';
+
+  @override
+  String get notifStatusNeedsInstall =>
+      'No iPhone e no iPad, as notificações só funcionam com o app instalado na Tela de Início. Toque em Compartilhar e em “Adicionar à Tela de Início”, abra o app por lá e volte a esta tela.';
+
+  @override
+  String get notifStatusDenied =>
+      'As notificações estão bloqueadas neste navegador. Para ativar, abra as configurações do site (cadeado ao lado do endereço), permita Notificações e recarregue a página.';
+
+  @override
+  String get notifStatusOff =>
+      'As notificações estão desativadas neste aparelho.';
+
+  @override
+  String get notifStatusEnabling => 'Ativando…';
+
+  @override
+  String get notifStatusActive => 'Notificações ativas neste aparelho.';
+
+  @override
+  String get notifEnable => 'Ativar notificações';
+
+  @override
+  String get notifDisable => 'Desativar neste aparelho';
+
+  @override
+  String get notifRecheck => 'Verificar novamente';
+
+  @override
+  String get notifDevices => 'Meus aparelhos';
+
+  @override
+  String get notifNoDevices => 'Nenhum aparelho registrado.';
+
+  @override
+  String get notifThisDevice => 'Este aparelho';
+
+  @override
+  String get notifRevoke => 'Remover aparelho';
+
+  @override
+  String notifLastSeen(String date) {
+    return 'Visto em $date';
+  }
+
+  @override
+  String get notifPreferences => 'O que avisar';
+
+  @override
+  String get notifPrefAssigned => 'Conversas atribuídas a mim';
+
+  @override
+  String get notifPrefMentions => 'Menções';
+
+  @override
+  String get notifSoon => 'Em breve';
+
+  @override
+  String get notifPrefTransfers => 'Transferências para mim';
+
+  @override
+  String get notifPrefTeamQueue =>
+      'Fila do time (conversas novas sem responsável)';
+
+  @override
+  String get notifQuietHours => 'Horário silencioso';
+
+  @override
+  String get notifQuietStart => 'Início';
+
+  @override
+  String get notifQuietEnd => 'Fim';
+
+  @override
+  String get notifProblemLoad => 'Não foi possível carregar as notificações.';
+
+  @override
+  String get notifProblemEnable =>
+      'Não foi possível ativar as notificações. Tente novamente.';
+
+  @override
+  String get notifProblemDisable =>
+      'Não foi possível desativar as notificações.';
+
+  @override
+  String get notifProblemRevoke => 'Não foi possível remover o aparelho.';
+
+  @override
+  String get notifProblemPreferences =>
+      'Não foi possível salvar as preferências.';
+
+  @override
+  String get notifTimeZone => 'Fuso horário';
+
+  @override
+  String get notifProblemRevokedByAdmin =>
+      'Este aparelho foi desconectado pelo administrador.';
+
+  @override
+  String get notifProblemDeviceLimit =>
+      'Limite de aparelhos atingido. Remova um aparelho da lista e tente novamente.';
 }
