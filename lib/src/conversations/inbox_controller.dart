@@ -1,0 +1,551 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../auth/session.dart';
+import '../core/api_client.dart';
+import '../core/ids.dart';
+import 'conversations_api.dart';
+import 'events_watcher.dart';
+import 'models.dart';
+
+/// API code of a free-form reply after the channel window (WhatsApp 24 h) closed.
+const windowClosedCode = 'CONVERSATION_WINDOW_CLOSED';
+
+/// API code of a reused `clientMessageId` that belongs to another author.
+const clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
+
+enum ReplyKind { reply, note }
+
+/// What the UI should tell the user (it owns the wording: pt-BR, en, es).
+enum InboxNotice {
+  loadListFailed,
+  loadThreadFailed,
+  sendFailed,
+  windowClosed,
+  conflict,
+  actionFailed,
+  taken,
+  closed,
+  reopened,
+  snoozed,
+  priorityChanged,
+  transferred,
+}
+
+class InboxEvent {
+  const InboxEvent(this.notice, [this.detail]);
+
+  final InboxNotice notice;
+  final String? detail;
+}
+
+/// State and actions of the inbox: tabs, search, account filter, the open thread, the composer
+/// side (pending message, reply/note) and the conversation actions.
+class InboxController extends ChangeNotifier {
+  InboxController({
+    required this.api,
+    required this.me,
+    this.company,
+    EventsFetcher? eventsFetcher,
+    this.realtime = true,
+    Future<void> Function(Duration)? eventsPause,
+    Duration hiddenPause = const Duration(minutes: 5),
+  }) {
+    if (realtime) {
+      _watcher = ConversationEventsWatcher(
+        fetch: eventsFetcher ?? api.events,
+        onChange: handleChanges,
+        onResync: () => unawaited(resync()),
+        pause: eventsPause,
+        hiddenPause: hiddenPause,
+      );
+    }
+  }
+
+  final ConversationsApi api;
+  final SessionUser me;
+
+  /// Environment name, for the `{{empresa.nome}}` quick reply variable.
+  final String? company;
+  final bool realtime;
+
+  ConversationEventsWatcher? _watcher;
+  final StreamController<InboxEvent> _events =
+      StreamController<InboxEvent>.broadcast();
+  bool _disposed = false;
+
+  Stream<InboxEvent> get events => _events.stream;
+
+  // List side.
+  InboxTab _tab = InboxTab.mine;
+  String _search = '';
+  String? _accountUuid;
+  List<ConversationAccount> _accounts = const [];
+  List<ConversationItem> _conversations = const [];
+  bool _loadingList = false;
+  bool _listFailed = false;
+  UnreadSummary _unread = const UnreadSummary();
+  List<QuickReply> _quickReplies = const [];
+  int _listRequest = 0;
+
+  // Thread side.
+  ConversationItem? _selected;
+  List<MessageItem> _messages = const [];
+  String? _nextBefore;
+  bool _loadingThread = false;
+  bool _loadingOlder = false;
+  bool _sending = false;
+  ReplyKind _replyKind = ReplyKind.reply;
+  int _threadRequest = 0;
+  _PendingMessage? _pending;
+
+  InboxTab get tab => _tab;
+  String get search => _search;
+  String? get accountUuid => _accountUuid;
+  List<ConversationAccount> get accounts => _accounts;
+  List<ConversationItem> get conversations => _conversations;
+  bool get loadingList => _loadingList;
+  bool get listFailed => _listFailed;
+  UnreadSummary get unread => _unread;
+  List<QuickReply> get quickReplies => _quickReplies;
+  ConversationItem? get selected => _selected;
+  List<MessageItem> get messages => _messages;
+  bool get hasOlder => _nextBefore != null;
+  bool get loadingThread => _loadingThread;
+  bool get loadingOlder => _loadingOlder;
+  bool get sending => _sending;
+  ReplyKind get replyKind => _replyKind;
+
+  /// `clientMessageId` of the draft that failed to send: reused when the same draft is retried.
+  String? get pendingClientMessageId => _pending?.clientMessageId;
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  void _emit(InboxNotice notice, [String? detail]) {
+    if (!_disposed) _events.add(InboxEvent(notice, detail));
+  }
+
+  Future<void> init() async {
+    _watcher?.start();
+    await Future.wait([
+      loadList(),
+      loadAccounts(),
+      loadQuickReplies(),
+      refreshUnread(),
+    ]);
+  }
+
+  /// Page visibility, forwarded to the long-poll (paused after 5 hidden minutes).
+  void visibilityChanged(bool visible) =>
+      _watcher?.visibilityChanged(visible);
+
+  // ---- List ---------------------------------------------------------------------------------
+
+  Future<void> setTab(InboxTab tab) async {
+    if (tab == _tab) return;
+    _tab = tab;
+    notifyListeners();
+    await loadList();
+  }
+
+  Future<void> setSearch(String value) async {
+    final next = value.trim();
+    if (next == _search) return;
+    _search = next;
+    notifyListeners();
+    await loadList();
+  }
+
+  Future<void> setAccount(String? uuid) async {
+    if (uuid == _accountUuid) return;
+    _accountUuid = uuid;
+    notifyListeners();
+    await loadList();
+  }
+
+  Future<void> loadList({bool silent = false}) async {
+    final request = ++_listRequest;
+    if (!silent) {
+      _loadingList = true;
+      _listFailed = false;
+      notifyListeners();
+    }
+    try {
+      final items = await api.list(
+        tab: _tab,
+        search: _search,
+        accountUuid: _accountUuid,
+      );
+      // Only the newest request may replace the list.
+      if (request != _listRequest) return;
+      _conversations = items;
+      final open = _selected;
+      if (open != null) {
+        for (final item in items) {
+          if (item.uuid == open.uuid) {
+            _selected = item;
+            break;
+          }
+        }
+      }
+    } on ApiException catch (error) {
+      if (!silent && request == _listRequest && !error.isUnauthorized) {
+        _listFailed = true;
+        _emit(InboxNotice.loadListFailed);
+      }
+    } finally {
+      if (request == _listRequest) {
+        _loadingList = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> loadAccounts() async {
+    try {
+      _accounts = await api.accounts();
+      notifyListeners();
+    } on ApiException {
+      // Without the account list the filter is simply not offered.
+    }
+  }
+
+  Future<void> loadQuickReplies() async {
+    try {
+      _quickReplies = await api.quickReplies();
+      notifyListeners();
+    } on ApiException {
+      // The composer works without quick replies.
+    }
+  }
+
+  Future<void> refreshUnread() async {
+    try {
+      _unread = await api.unreadSummary();
+      notifyListeners();
+    } on ApiException {
+      // Keep the last counters.
+    }
+  }
+
+  // ---- Thread -------------------------------------------------------------------------------
+
+  Future<void> select(ConversationItem conversation) async {
+    _pending = null;
+    _selected = conversation;
+    _messages = const [];
+    _nextBefore = null;
+    _replyKind = conversation.isWindowClosed()
+        ? ReplyKind.note
+        : ReplyKind.reply;
+    notifyListeners();
+    await loadThread();
+    if (_selected?.uuid == conversation.uuid && conversation.unreadCount > 0) {
+      await markRead(conversation.uuid);
+    }
+  }
+
+  void closeThread() {
+    _pending = null;
+    _threadRequest++;
+    _selected = null;
+    _messages = const [];
+    _nextBefore = null;
+    notifyListeners();
+  }
+
+  void setReplyKind(ReplyKind kind) {
+    if (kind == _replyKind) return;
+    _replyKind = kind;
+    notifyListeners();
+  }
+
+  Future<void> loadThread({bool silent = false}) async {
+    final target = _selected;
+    if (target == null) return;
+    final request = ++_threadRequest;
+    if (!silent) {
+      _loadingThread = true;
+      notifyListeners();
+    }
+    try {
+      final page = await api.messages(target.uuid);
+      if (request != _threadRequest || _selected?.uuid != target.uuid) return;
+      if (silent && _messages.isNotEmpty) {
+        _messages = mergeNewest(_messages, page.items);
+      } else {
+        _messages = page.items;
+        _nextBefore = page.nextBefore;
+      }
+    } on ApiException catch (error) {
+      if (!silent && !error.isUnauthorized) _emit(InboxNotice.loadThreadFailed);
+    } finally {
+      if (request == _threadRequest) {
+        _loadingThread = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Pages back with the `nextBefore` cursor of the oldest loaded message.
+  Future<void> loadOlder() async {
+    final target = _selected;
+    final before = _nextBefore;
+    if (target == null || before == null || _loadingOlder) return;
+    _loadingOlder = true;
+    notifyListeners();
+    try {
+      final page = await api.messages(target.uuid, before: before);
+      if (_selected?.uuid != target.uuid) return;
+      final known = {for (final m in _messages) m.uuid};
+      _messages = [
+        ...page.items.where((m) => !known.contains(m.uuid)),
+        ..._messages,
+      ];
+      _nextBefore = page.nextBefore;
+    } on ApiException catch (error) {
+      if (!error.isUnauthorized) _emit(InboxNotice.loadThreadFailed);
+    } finally {
+      _loadingOlder = false;
+      notifyListeners();
+    }
+  }
+
+  /// The newest page replaces the same messages (their delivery state may have changed) and the
+  /// older pages already loaded stay.
+  @visibleForTesting
+  static List<MessageItem> mergeNewest(
+    List<MessageItem> existing,
+    List<MessageItem> newest,
+  ) {
+    if (newest.isEmpty) return existing;
+    final first = newest.first;
+    final index = existing.indexWhere((m) => m.uuid == first.uuid);
+    final List<MessageItem> head;
+    if (index >= 0) {
+      head = existing.sublist(0, index);
+    } else {
+      final at = first.sentAt;
+      head = at == null
+          ? existing
+          : [
+              for (final m in existing)
+                if (m.sentAt != null && m.sentAt!.isBefore(at)) m,
+            ];
+    }
+    return [...head, ...newest];
+  }
+
+  Future<void> markRead(String uuid) async {
+    try {
+      await api.markRead(uuid);
+    } on ApiException {
+      return;
+    }
+    _conversations = [
+      for (final item in _conversations)
+        item.uuid == uuid ? item.copyWith(unreadCount: 0) : item,
+    ];
+    final open = _selected;
+    if (open != null && open.uuid == uuid) {
+      _selected = open.copyWith(unreadCount: 0);
+    }
+    notifyListeners();
+    await refreshUnread();
+  }
+
+  // ---- Composer -----------------------------------------------------------------------------
+
+  /// Sends [text] as a reply or an internal note. The draft keeps one `clientMessageId` until it
+  /// is accepted, so retrying after a failure (or a lost answer) never duplicates the message.
+  Future<bool> send(String text) async {
+    final conversation = _selected;
+    final body = text.trim();
+    if (conversation == null || body.isEmpty || _sending) return false;
+    final note = _replyKind == ReplyKind.note;
+    final pending = _pending;
+    final draft =
+        pending != null &&
+            pending.conversationUuid == conversation.uuid &&
+            pending.body == body &&
+            pending.note == note
+        ? pending
+        : _PendingMessage(
+            conversation.uuid,
+            body,
+            note,
+            newUuidV4(),
+          );
+    _pending = draft;
+    _sending = true;
+    notifyListeners();
+    try {
+      await api.sendMessage(
+        conversation.uuid,
+        note: note,
+        body: body,
+        clientMessageId: draft.clientMessageId,
+      );
+      if (identical(_pending, draft)) _pending = null;
+      await Future.wait([loadThread(silent: true), loadList(silent: true)]);
+      return true;
+    } on ApiException catch (error) {
+      if (error.code == windowClosedCode) {
+        // The API decides the window: switch the composer to internal notes.
+        _replyKind = ReplyKind.note;
+        _emit(InboxNotice.windowClosed);
+        if (identical(_pending, draft)) _pending = null;
+      } else if (error.code == clientMessageConflictCode) {
+        _pending = null;
+        _emit(InboxNotice.sendFailed);
+      } else if (!error.isUnauthorized) {
+        _emit(InboxNotice.sendFailed);
+      }
+      return false;
+    } finally {
+      _sending = false;
+      notifyListeners();
+    }
+  }
+
+  // ---- Actions ------------------------------------------------------------------------------
+
+  Future<bool> take() => _update({
+    'AssignedUserUsrUUID': me.uuid,
+    'CnvState': 'open',
+  }, InboxNotice.taken);
+
+  Future<bool> resolve() =>
+      _update({'CnvState': 'resolved'}, InboxNotice.closed);
+
+  Future<bool> reopen() => _update({'CnvState': 'open'}, InboxNotice.reopened);
+
+  Future<bool> snooze(DateTime until) => _update({
+    'CnvState': 'snoozed',
+    'CnvSnoozedUntil': until.toUtc().toIso8601String(),
+  }, InboxNotice.snoozed);
+
+  Future<bool> setPriority(ConversationPriority priority) => _update({
+    'CnvPriority': priority.name,
+  }, InboxNotice.priorityChanged);
+
+  /// Assigns to a member, or to a support team (which clears the person).
+  Future<bool> transfer(Assignee target) => _update(
+    target.isTeam
+        ? {'SupportTeamStmUUID': target.uuid, 'AssignedUserUsrUUID': null}
+        : {'AssignedUserUsrUUID': target.uuid},
+    InboxNotice.transferred,
+    detail: target.name,
+  );
+
+  Future<bool> _update(
+    Map<String, Object?> changes,
+    InboxNotice success, {
+    String? detail,
+  }) async {
+    final conversation = _selected;
+    if (conversation == null) return false;
+    try {
+      final updated = await api.update(
+        conversation.uuid,
+        revision: conversation.revision,
+        changes: changes,
+      );
+      if (updated != null && _selected?.uuid == conversation.uuid) {
+        _selected = updated;
+        notifyListeners();
+      }
+      _emit(success, detail);
+      await Future.wait([
+        loadList(silent: true),
+        refreshUnread(),
+        if (updated == null) refreshSelected(),
+      ]);
+      return true;
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) return false;
+      if (error.isConflict) {
+        // Someone else changed it: show what the server has now and say so.
+        _emit(InboxNotice.conflict);
+        await reloadOpen();
+      } else {
+        _emit(InboxNotice.actionFailed);
+      }
+      return false;
+    }
+  }
+
+  Future<void> refreshSelected() async {
+    final open = _selected;
+    if (open == null) return;
+    try {
+      final fresh = await api.get(open.uuid);
+      if (_selected?.uuid != open.uuid) return;
+      if (fresh != null) {
+        _selected = fresh;
+        notifyListeners();
+      }
+    } on ApiException catch (error) {
+      if (error.status == 404 && _selected?.uuid == open.uuid) closeThread();
+    }
+  }
+
+  /// Reloads the lists, the open conversation and its newest messages.
+  Future<void> reloadOpen() async {
+    await Future.wait([
+      loadList(silent: true),
+      refreshSelected(),
+      loadThread(silent: true),
+      refreshUnread(),
+    ]);
+  }
+
+  // ---- Real time ----------------------------------------------------------------------------
+
+  /// A push gateway batch: reload the lists; reload the thread when it is one of the changes.
+  void handleChanges(List<ConversationChange> changes) {
+    final open = _selected;
+    final affected =
+        open != null && changes.any((c) => c.conversationUuid == open.uuid);
+    unawaited(loadList(silent: true));
+    unawaited(refreshUnread());
+    if (affected) {
+      unawaited(_refreshOpenAfterChange());
+    }
+  }
+
+  Future<void> _refreshOpenAfterChange() async {
+    await Future.wait([refreshSelected(), loadThread(silent: true)]);
+    final open = _selected;
+    if (open != null && open.unreadCount > 0) await markRead(open.uuid);
+  }
+
+  /// The cursor expired (or the tab came back): reload the lists and the open thread.
+  Future<void> resync() => reloadOpen();
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _watcher?.dispose();
+    unawaited(_events.close());
+    super.dispose();
+  }
+}
+
+class _PendingMessage {
+  const _PendingMessage(
+    this.conversationUuid,
+    this.body,
+    this.note,
+    this.clientMessageId,
+  );
+
+  final String conversationUuid;
+  final String body;
+  final bool note;
+  final String clientMessageId;
+}

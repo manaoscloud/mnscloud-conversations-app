@@ -1,0 +1,112 @@
+import 'package:flutter/material.dart';
+
+import '../../l10n/app_localizations.dart';
+import 'models.dart';
+
+/// Short time like the App inbox: `HH:mm` today, `dd/MM HH:mm` otherwise.
+String formatTime(DateTime? time, {DateTime? now}) {
+  if (time == null) return '';
+  final local = time.toLocal();
+  final today = now ?? DateTime.now();
+  String two(int v) => v.toString().padLeft(2, '0');
+  final hm = '${two(local.hour)}:${two(local.minute)}';
+  final sameDay =
+      local.year == today.year &&
+      local.month == today.month &&
+      local.day == today.day;
+  return sameDay ? hm : '${two(local.day)}/${two(local.month)} $hm';
+}
+
+/// Full date and time (`dd/MM/yyyy HH:mm`).
+String formatDateTime(DateTime? time) {
+  if (time == null) return '';
+  final local = time.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(local.day)}/${two(local.month)}/${local.year} '
+      '${two(local.hour)}:${two(local.minute)}';
+}
+
+IconData channelIcon(ChannelGroup group) => switch (group) {
+  ChannelGroup.whatsapp => Icons.chat,
+  ChannelGroup.webchat => Icons.language,
+  ChannelGroup.instagram => Icons.photo_camera,
+  ChannelGroup.messenger => Icons.sms,
+  ChannelGroup.telegram => Icons.send,
+  ChannelGroup.email => Icons.mail,
+  ChannelGroup.internal => Icons.group,
+  ChannelGroup.other => Icons.forum,
+};
+
+Color channelColor(ChannelGroup group, ColorScheme scheme) => switch (group) {
+  ChannelGroup.whatsapp => const Color(0xFF1FA855),
+  ChannelGroup.webchat => const Color(0xFF1264ED),
+  ChannelGroup.instagram => const Color(0xFFC13584),
+  ChannelGroup.messenger => const Color(0xFF0084FF),
+  ChannelGroup.telegram => const Color(0xFF229ED9),
+  ChannelGroup.email => const Color(0xFF6B7280),
+  ChannelGroup.internal => const Color(0xFF7C3AED),
+  ChannelGroup.other => scheme.primary,
+};
+
+String channelLabel(AppLocalizations l, ChannelGroup group) => switch (group) {
+  ChannelGroup.whatsapp => l.channelWhatsapp,
+  ChannelGroup.webchat => l.channelWebchat,
+  ChannelGroup.instagram => l.channelInstagram,
+  ChannelGroup.messenger => l.channelMessenger,
+  ChannelGroup.telegram => l.channelTelegram,
+  ChannelGroup.email => l.channelEmail,
+  ChannelGroup.internal => l.channelInternal,
+  ChannelGroup.other => l.channelOther,
+};
+
+String stateLabel(AppLocalizations l, ConversationState state) =>
+    switch (state) {
+      ConversationState.open => l.stateOpen,
+      ConversationState.pending => l.statePending,
+      ConversationState.snoozed => l.stateSnoozed,
+      ConversationState.resolved => l.stateResolved,
+    };
+
+String priorityLabel(AppLocalizations l, ConversationPriority priority) =>
+    switch (priority) {
+      ConversationPriority.low => l.priorityLow,
+      ConversationPriority.normal => l.priorityNormal,
+      ConversationPriority.high => l.priorityHigh,
+      ConversationPriority.urgent => l.priorityUrgent,
+    };
+
+String deliveryLabel(AppLocalizations l, MessageDelivery delivery) =>
+    switch (delivery) {
+      MessageDelivery.received => l.deliveryReceived,
+      MessageDelivery.queued => l.deliveryQueued,
+      MessageDelivery.sent => l.deliverySent,
+      MessageDelivery.delivered => l.deliveryDelivered,
+      MessageDelivery.read => l.deliveryRead,
+      MessageDelivery.failed => l.deliveryFailed,
+    };
+
+IconData deliveryIcon(MessageDelivery delivery) => switch (delivery) {
+  MessageDelivery.received => Icons.check,
+  MessageDelivery.queued => Icons.schedule,
+  MessageDelivery.sent => Icons.check,
+  MessageDelivery.delivered => Icons.done_all,
+  MessageDelivery.read => Icons.done_all,
+  MessageDelivery.failed => Icons.error_outline,
+};
+
+String contactTitle(AppLocalizations l, ConversationItem conversation) =>
+    conversation.contactLabel ?? l.visitor;
+
+String initialsOf(String? name) {
+  final parts = (name ?? '')
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((p) => p.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) return '?';
+  if (parts.length == 1) {
+    final word = parts.first;
+    return word.substring(0, word.length < 2 ? word.length : 2).toUpperCase();
+  }
+  return (parts[0][0] + parts[1][0]).toUpperCase();
+}

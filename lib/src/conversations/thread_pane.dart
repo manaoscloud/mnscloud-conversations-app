@@ -1,0 +1,403 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../../l10n/app_localizations.dart';
+import 'action_dialogs.dart';
+import 'composer.dart';
+import 'inbox_controller.dart';
+import 'models.dart';
+import 'presentation.dart';
+
+/// Middle pane: conversation header, actions, messages (newest at the bottom) and composer.
+class ThreadPane extends StatelessWidget {
+  const ThreadPane({
+    super.key,
+    required this.controller,
+    this.onBack,
+    this.onShowContact,
+  });
+
+  final InboxController controller;
+
+  /// Narrow layouts: back to the list.
+  final VoidCallback? onBack;
+
+  /// Narrow and medium layouts: open the contact panel (bottom sheet).
+  final VoidCallback? onShowContact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final conversation = controller.selected;
+        if (conversation == null) {
+          return Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Text(
+                l.selectConversation,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyLarge,
+              ),
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ThreadHeader(
+              controller: controller,
+              conversation: conversation,
+              onBack: onBack,
+              onShowContact: onShowContact,
+            ),
+            const Divider(height: 1),
+            Expanded(child: _Messages(controller: controller)),
+            const Divider(height: 1),
+            Composer(controller: controller),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ThreadHeader extends StatelessWidget {
+  const _ThreadHeader({
+    required this.controller,
+    required this.conversation,
+    this.onBack,
+    this.onShowContact,
+  });
+
+  final InboxController controller;
+  final ConversationItem conversation;
+  final VoidCallback? onBack;
+  final VoidCallback? onShowContact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final mine = conversation.assignedUserUuid == controller.me.uuid;
+    final resolved = conversation.resolved;
+    final color = channelColor(conversation.channel, scheme);
+    final subtitle = [
+      conversation.channelName ?? channelLabel(l, conversation.channel),
+      stateLabel(l, conversation.state),
+      if (conversation.state == ConversationState.snoozed &&
+          conversation.snoozedUntil != null)
+        l.snoozedUntil(formatDateTime(conversation.snoozedUntil)),
+    ].join(' · ');
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              if (onBack != null)
+                IconButton(
+                  key: const Key('backToList'),
+                  tooltip: l.backToList,
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: onBack,
+                ),
+              CircleAvatar(
+                radius: 18,
+                backgroundColor: color.withValues(alpha: 0.16),
+                foregroundColor: color,
+                child: Icon(channelIcon(conversation.channel), size: 18),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      contactTitle(l, conversation),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (onShowContact != null)
+                IconButton(
+                  key: const Key('showContact'),
+                  tooltip: l.actionContact,
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: onShowContact,
+                ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              if (!mine && !resolved)
+                FilledButton.tonalIcon(
+                  key: const Key('actionTake'),
+                  icon: const Icon(Icons.how_to_reg, size: 18),
+                  label: Text(l.actionTake),
+                  onPressed: () => unawaited(controller.take()),
+                ),
+              if (!resolved)
+                OutlinedButton.icon(
+                  key: const Key('actionTransfer'),
+                  icon: const Icon(Icons.swap_horiz, size: 18),
+                  label: Text(l.actionTransfer),
+                  onPressed: () => unawaited(
+                    transferConversation(context, controller),
+                  ),
+                ),
+              if (!resolved)
+                OutlinedButton.icon(
+                  key: const Key('actionSnooze'),
+                  icon: const Icon(Icons.snooze, size: 18),
+                  label: Text(l.actionSnooze),
+                  onPressed: () => unawaited(
+                    snoozeConversation(context, controller),
+                  ),
+                ),
+              _PriorityMenu(controller: controller, conversation: conversation),
+              if (resolved)
+                FilledButton.icon(
+                  key: const Key('actionReopen'),
+                  icon: const Icon(Icons.replay, size: 18),
+                  label: Text(l.actionReopen),
+                  onPressed: () => unawaited(controller.reopen()),
+                )
+              else
+                FilledButton.icon(
+                  key: const Key('actionResolve'),
+                  icon: const Icon(Icons.check_circle_outline, size: 18),
+                  label: Text(l.actionClose),
+                  onPressed: () => unawaited(controller.resolve()),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PriorityMenu extends StatelessWidget {
+  const _PriorityMenu({required this.controller, required this.conversation});
+
+  final InboxController controller;
+  final ConversationItem conversation;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return PopupMenuButton<ConversationPriority>(
+      key: const Key('actionPriority'),
+      tooltip: l.priorityLabel,
+      onSelected: (value) => unawaited(controller.setPriority(value)),
+      itemBuilder: (context) => [
+        for (final priority in ConversationPriority.values)
+          CheckedPopupMenuItem<ConversationPriority>(
+            key: Key('priority-${priority.name}'),
+            value: priority,
+            checked: priority == conversation.priority,
+            child: Text(priorityLabel(l, priority)),
+          ),
+      ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.flag_outlined, size: 18),
+            const SizedBox(width: 6),
+            Text(priorityLabel(l, conversation.priority)),
+            const Icon(Icons.arrow_drop_down, size: 18),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Messages extends StatelessWidget {
+  const _Messages({required this.controller});
+
+  final InboxController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final messages = controller.messages;
+    if (controller.loadingThread && messages.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (messages.isEmpty) {
+      return Center(child: Text(l.noMessages));
+    }
+    final extra = controller.hasOlder ? 1 : 0;
+    // Reversed list: index 0 is the newest message, at the bottom. The area keeps the text
+    // selectable (copy a phone number, a protocol).
+    return SelectionArea(
+      child: ListView.builder(
+      key: const Key('messageList'),
+      reverse: true,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      itemCount: messages.length + extra,
+      itemBuilder: (context, index) {
+        if (index == messages.length) {
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Center(
+              child: controller.loadingOlder
+                  ? const CircularProgressIndicator()
+                  : TextButton.icon(
+                      key: const Key('loadOlder'),
+                      icon: const Icon(Icons.history),
+                      label: Text(l.loadOlder),
+                      onPressed: () => unawaited(controller.loadOlder()),
+                    ),
+            ),
+          );
+        }
+        return MessageBubble(message: messages[messages.length - 1 - index]);
+      },
+      ),
+    );
+  }
+}
+
+/// One message: inbound (left), outbound (right, with delivery state) or internal note.
+class MessageBubble extends StatelessWidget {
+  const MessageBubble({super.key, required this.message});
+
+  final MessageItem message;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final note = message.isNote;
+    final outbound = message.direction == MessageDirection.outbound;
+    final background = note
+        ? scheme.tertiaryContainer
+        : outbound
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHighest;
+    final foreground = note
+        ? scheme.onTertiaryContainer
+        : outbound
+        ? scheme.onPrimaryContainer
+        : scheme.onSurface;
+    final failed = message.delivery == MessageDelivery.failed;
+    return Align(
+      alignment: outbound || note ? Alignment.centerRight : Alignment.centerLeft,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: (MediaQuery.sizeOf(context).width * 0.8)
+              .clamp(240.0, 560.0)
+              .toDouble(),
+        ),
+        child: Container(
+          key: Key('message-${message.uuid}'),
+          margin: const EdgeInsets.symmetric(vertical: 3),
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(14),
+            border: note
+                ? Border.all(color: scheme.tertiary.withValues(alpha: 0.5))
+                : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (note)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.sticky_note_2_outlined, size: 14, color: foreground),
+                      const SizedBox(width: 4),
+                      Text(
+                        l.internalNote,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: foreground,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              if (message.authorName != null && (note || outbound))
+                Text(
+                  message.authorName!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: foreground.withValues(alpha: 0.75),
+                  ),
+                ),
+              Text(
+                message.body,
+                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
+              ),
+              const SizedBox(height: 2),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.end,
+                children: [
+                  Text(
+                    formatTime(message.sentAt),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: foreground.withValues(alpha: 0.7),
+                    ),
+                  ),
+                  if (outbound) ...[
+                    const SizedBox(width: 4),
+                    Tooltip(
+                      message: deliveryLabel(l, message.delivery),
+                      child: Icon(
+                        deliveryIcon(message.delivery),
+                        key: Key('delivery-${message.uuid}'),
+                        size: 14,
+                        color: failed ? scheme.error : foreground,
+                        semanticLabel: deliveryLabel(l, message.delivery),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              if (failed && message.error != null)
+                Text(
+                  message.error!,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

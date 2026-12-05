@@ -1,0 +1,387 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for Spanish Castilian (`es`).
+class AppLocalizationsEs extends AppLocalizations {
+  AppLocalizationsEs([String locale = 'es']) : super(locale);
+
+  @override
+  String get appName => 'MNSCloud Atendimento';
+
+  @override
+  String get language => 'Idioma';
+
+  @override
+  String get languageSystem => 'Idioma del sistema';
+
+  @override
+  String get languagePt => 'Português';
+
+  @override
+  String get languageEn => 'English';
+
+  @override
+  String get languageEs => 'Español';
+
+  @override
+  String get signOut => 'Salir';
+
+  @override
+  String signedInAs(String name) {
+    return 'Conectado como $name';
+  }
+
+  @override
+  String get checkingSession => 'Verificando su sesión…';
+
+  @override
+  String get redirectingToSignIn => 'Llevándolo al inicio de sesión…';
+
+  @override
+  String get sessionError =>
+      'No se pudo cargar su sesión. Revise la conexión e inténtelo de nuevo.';
+
+  @override
+  String get noEnvironment =>
+      'Su usuario no tiene un entorno con acceso a Conversaciones.';
+
+  @override
+  String get retry => 'Intentar de nuevo';
+
+  @override
+  String get close => 'Cerrar';
+
+  @override
+  String get cancel => 'Cancelar';
+
+  @override
+  String get environment => 'Entorno';
+
+  @override
+  String get tabMine => 'Mías';
+
+  @override
+  String get tabQueue => 'Cola';
+
+  @override
+  String get tabAll => 'Todas';
+
+  @override
+  String get searchHint => 'Buscar nombre, teléfono, correo o asunto';
+
+  @override
+  String get clearSearch => 'Borrar búsqueda';
+
+  @override
+  String get account => 'Cuenta';
+
+  @override
+  String get allAccounts => 'Todas las cuentas';
+
+  @override
+  String get emptyList => 'No hay conversaciones aquí.';
+
+  @override
+  String get selectConversation => 'Seleccione una conversación para empezar.';
+
+  @override
+  String get loadListFailed => 'No se pudieron cargar las conversaciones.';
+
+  @override
+  String get loadThreadFailed => 'No se pudieron cargar los mensajes.';
+
+  @override
+  String get loadOlder => 'Cargar mensajes anteriores';
+
+  @override
+  String get noMessages => 'Aún no hay mensajes.';
+
+  @override
+  String get visitor => 'Visitante';
+
+  @override
+  String get backToList => 'Volver a la lista';
+
+  @override
+  String get channelWhatsapp => 'WhatsApp';
+
+  @override
+  String get channelWebchat => 'Chat del sitio';
+
+  @override
+  String get channelInstagram => 'Instagram';
+
+  @override
+  String get channelMessenger => 'Messenger';
+
+  @override
+  String get channelTelegram => 'Telegram';
+
+  @override
+  String get channelEmail => 'Correo';
+
+  @override
+  String get channelInternal => 'Interno';
+
+  @override
+  String get channelOther => 'Canal';
+
+  @override
+  String get stateOpen => 'Abierta';
+
+  @override
+  String get statePending => 'Esperando al contacto';
+
+  @override
+  String get stateSnoozed => 'Pospuesta';
+
+  @override
+  String get stateResolved => 'Resuelta';
+
+  @override
+  String get priorityLabel => 'Prioridad';
+
+  @override
+  String get priorityLow => 'Baja';
+
+  @override
+  String get priorityNormal => 'Normal';
+
+  @override
+  String get priorityHigh => 'Alta';
+
+  @override
+  String get priorityUrgent => 'Urgente';
+
+  @override
+  String get deliveryReceived => 'Recibido';
+
+  @override
+  String get deliveryQueued => 'Esperando envío';
+
+  @override
+  String get deliverySent => 'Enviado';
+
+  @override
+  String get deliveryDelivered => 'Entregado';
+
+  @override
+  String get deliveryRead => 'Leído';
+
+  @override
+  String get deliveryFailed => 'Falló';
+
+  @override
+  String get internalNote => 'Nota interna';
+
+  @override
+  String get modeReply => 'Responder';
+
+  @override
+  String get modeNote => 'Nota';
+
+  @override
+  String get composerHintReply =>
+      'Escriba una respuesta (escriba / para respuestas rápidas)';
+
+  @override
+  String get composerHintNote =>
+      'Escriba una nota interna, solo el equipo la ve';
+
+  @override
+  String get send => 'Enviar';
+
+  @override
+  String get quickReplies => 'Respuestas rápidas';
+
+  @override
+  String get noQuickReplies => 'No hay respuestas rápidas disponibles.';
+
+  @override
+  String get windowClosed =>
+      'La ventana de respuesta de este canal está cerrada. Solo se pueden agregar notas internas.';
+
+  @override
+  String windowClosesAt(String time) {
+    return 'La ventana de respuesta cierra a las $time';
+  }
+
+  @override
+  String get windowWarning => 'La ventana de respuesta está por cerrar';
+
+  @override
+  String get windowClosedBadge => 'Ventana de respuesta cerrada';
+
+  @override
+  String get sendFailed =>
+      'No se pudo enviar el mensaje. Toque enviar para intentarlo de nuevo.';
+
+  @override
+  String get windowClosedError =>
+      'La ventana de respuesta está cerrada. Agregue una nota interna.';
+
+  @override
+  String get actionTake => 'Tomar';
+
+  @override
+  String get actionTransfer => 'Transferir';
+
+  @override
+  String get actionClose => 'Resolver';
+
+  @override
+  String get actionReopen => 'Reabrir';
+
+  @override
+  String get actionSnooze => 'Posponer';
+
+  @override
+  String get actionContact => 'Datos del contacto';
+
+  @override
+  String get actionMore => 'Más acciones';
+
+  @override
+  String get toastTaken => 'La conversación ahora es suya.';
+
+  @override
+  String get toastClosed => 'Conversación resuelta.';
+
+  @override
+  String get toastReopened => 'Conversación reabierta.';
+
+  @override
+  String get toastSnoozed => 'Conversación pospuesta.';
+
+  @override
+  String get toastPriority => 'Prioridad cambiada.';
+
+  @override
+  String toastTransferred(String name) {
+    return 'Conversación transferida a $name.';
+  }
+
+  @override
+  String get actionFailed =>
+      'No se pudo completar la acción. Inténtelo de nuevo.';
+
+  @override
+  String get conflictReloaded =>
+      'Otra persona cambió esta conversación. Se recargó: revísela e inténtelo de nuevo.';
+
+  @override
+  String get transferTitle => 'Transferir conversación';
+
+  @override
+  String get transferSearch => 'Buscar persona o equipo';
+
+  @override
+  String get transferMembers => 'Personas';
+
+  @override
+  String get transferTeams => 'Equipos';
+
+  @override
+  String get noResults => 'No se encontró nada.';
+
+  @override
+  String get snoozeTitle => 'Posponer hasta';
+
+  @override
+  String get snooze1h => 'En 1 hora';
+
+  @override
+  String get snooze3h => 'En 3 horas';
+
+  @override
+  String get snoozeTomorrow => 'Mañana a las 08:00';
+
+  @override
+  String get snoozeNextWeek => 'Próximo lunes a las 08:00';
+
+  @override
+  String get snoozePick => 'Elegir fecha y hora';
+
+  @override
+  String snoozedUntil(String time) {
+    return 'Pospuesta hasta $time';
+  }
+
+  @override
+  String get contactPanel => 'Contacto';
+
+  @override
+  String get contactName => 'Nombre';
+
+  @override
+  String get contactPhone => 'Teléfono';
+
+  @override
+  String get contactEmail => 'Correo';
+
+  @override
+  String get contactChannel => 'Canal';
+
+  @override
+  String get contactAccount => 'Cuenta';
+
+  @override
+  String get contactAssignee => 'Asignada a';
+
+  @override
+  String get contactUnassigned => 'Sin responsable';
+
+  @override
+  String get contactCustomer => 'Cliente';
+
+  @override
+  String get contactCrmContact => 'Contacto del CRM';
+
+  @override
+  String get contactCrmLead => 'Lead del CRM';
+
+  @override
+  String get contactNoLinks => 'Sin vínculo con cliente o registro del CRM.';
+
+  @override
+  String get openInApp => 'Abrir en el App';
+
+  @override
+  String unreadSummaryTooltip(int mine, int queue) {
+    return 'Mías sin leer: $mine · En la cola: $queue';
+  }
+
+  @override
+  String get importantUpdate => 'Actualización importante';
+
+  @override
+  String get newVersion => 'Nueva versión disponible';
+
+  @override
+  String get updateNow => 'Actualizar ahora';
+
+  @override
+  String get updateAfterSending => 'Actualizar tras enviar';
+
+  @override
+  String get later => 'Más tarde';
+
+  @override
+  String get updateHelp =>
+      'Hay una nueva versión lista. Actualice cuando no esté escribiendo un mensaje.';
+
+  @override
+  String get versionUnsupported =>
+      'Esta versión de la app ya no es compatible. Actualice la app desde la tienda o con su administrador para continuar.';
+
+  @override
+  String get installApp => 'Instalar app';
+
+  @override
+  String get installIosSteps =>
+      'En Safari, toca Compartir y luego \"Agregar a pantalla de inicio\".';
+}
