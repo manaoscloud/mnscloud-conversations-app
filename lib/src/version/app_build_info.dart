@@ -1,7 +1,7 @@
 /// Stamped from pubspec.yaml by scripts/release-conversations-app.sh on every release.
 const appBuildInfo = AppBuildInfo(
   product: "mnscloud-conversations-app",
-  version: "0.1.0",
+  version: "0.1.2",
 );
 
 class AppBuildInfo {
