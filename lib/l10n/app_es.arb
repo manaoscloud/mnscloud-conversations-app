@@ -183,6 +183,7 @@
   "offerWaiting": "Esperando aceptación · {time}",
   "@offerWaiting": {"placeholders": {"time": {"type": "String"}}},
   "offerAccept": "Aceptar",
+  "offerExpired": "Oferta expirada",
   "toastAccepted": "Conversación aceptada.",
   "toastOfferNotYours": "Esta oferta ya no es tuya.",
   "presenceDotLabel": "Presencia: {status}",

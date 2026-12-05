@@ -63,7 +63,11 @@ class PresenceDot extends StatelessWidget {
 
 /// Header chip with the attendant's own status; tapping it opens the status screen.
 class PresenceChip extends StatelessWidget {
-  const PresenceChip({super.key, required this.controller, required this.onTap});
+  const PresenceChip({
+    super.key,
+    required this.controller,
+    required this.onTap,
+  });
 
   final PresenceController controller;
   final VoidCallback onTap;
@@ -129,7 +133,11 @@ class OfferBanner extends StatefulWidget {
 
 class _OfferBannerState extends State<OfferBanner> {
   Timer? _timer;
-  bool _expiredReported = false;
+  DateTime? _firstRefreshAt;
+  bool _secondRefreshDone = false;
+
+  /// The server sweep of expired offers runs every 15 s; one more refresh after it.
+  static const _sweepDelay = Duration(seconds: 20);
 
   DateTime _now() => (widget.now ?? DateTime.now)();
 
@@ -139,13 +147,31 @@ class _OfferBannerState extends State<OfferBanner> {
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       final expires = widget.conversation.offerExpiresAt;
       if (!mounted) return;
-      if (expires != null && !_now().isBefore(expires) && !_expiredReported) {
-        // The offer ran out: the next refresh drops it from "Minhas".
-        _expiredReported = true;
-        unawaited(widget.controller.loadList(silent: true));
+      if (expires != null && !_now().isBefore(expires)) {
+        final now = _now();
+        if (_firstRefreshAt == null) {
+          // The offer ran out: refresh now, and once more after the server sweep.
+          _firstRefreshAt = now;
+          unawaited(widget.controller.loadList(silent: true));
+        } else if (!_secondRefreshDone &&
+            now.difference(_firstRefreshAt!) >= _sweepDelay) {
+          _secondRefreshDone = true;
+          unawaited(widget.controller.loadList(silent: true));
+        }
       }
       setState(() {});
     });
+  }
+
+  @override
+  void didUpdateWidget(OfferBanner old) {
+    super.didUpdateWidget(old);
+    // A reused State must not carry the expiry bookkeeping of another offer.
+    if (old.conversation.uuid != widget.conversation.uuid ||
+        old.conversation.offerExpiresAt != widget.conversation.offerExpiresAt) {
+      _firstRefreshAt = null;
+      _secondRefreshDone = false;
+    }
   }
 
   @override
@@ -164,6 +190,7 @@ class _OfferBannerState extends State<OfferBanner> {
     final l = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final uuid = widget.conversation.uuid;
+    final expired = !_now().isBefore(expires);
     return Container(
       key: Key('offer-$uuid'),
       padding: const EdgeInsets.only(left: 8),
@@ -174,11 +201,17 @@ class _OfferBannerState extends State<OfferBanner> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.hourglass_top, size: 14, color: scheme.onTertiaryContainer),
+          Icon(
+            Icons.hourglass_top,
+            size: 14,
+            color: scheme.onTertiaryContainer,
+          ),
           const SizedBox(width: 4),
           Flexible(
             child: Text(
-              l.offerWaiting(offerCountdown(expires, _now())),
+              expired
+                  ? l.offerExpired
+                  : l.offerWaiting(offerCountdown(expires, _now())),
               key: Key('offerTime-$uuid'),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -188,17 +221,18 @@ class _OfferBannerState extends State<OfferBanner> {
               ),
             ),
           ),
-          TextButton(
-            key: Key('offerAccept-$uuid'),
-            style: TextButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              minimumSize: const Size(0, 32),
+          if (!expired)
+            TextButton(
+              key: Key('offerAccept-$uuid'),
+              style: TextButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                minimumSize: const Size(0, 32),
+              ),
+              onPressed: () =>
+                  unawaited(widget.controller.accept(widget.conversation)),
+              child: Text(l.offerAccept),
             ),
-            onPressed: () =>
-                unawaited(widget.controller.accept(widget.conversation)),
-            child: Text(l.offerAccept),
-          ),
         ],
       ),
     );
@@ -230,7 +264,9 @@ class _PresenceScreenState extends State<PresenceScreen> {
           : const TimeOfDay(hour: 18, minute: 0),
     );
     if (time == null) return;
-    await _c.save(shiftEndsAt: shiftEndFor(time, (widget.now ?? DateTime.now)()));
+    await _c.save(
+      shiftEndsAt: shiftEndFor(time, (widget.now ?? DateTime.now)()),
+    );
   }
 
   @override
@@ -261,7 +297,12 @@ class _PresenceScreenState extends State<PresenceScreen> {
             );
           }
           final p = _c.presence;
-          final shift = p.shiftEndsAt?.toLocal();
+          final rawShift = p.shiftEndsAt;
+          final shift =
+              rawShift != null &&
+                  rawShift.isAfter((widget.now ?? DateTime.now)())
+              ? rawShift.toLocal()
+              : null;
           final media = MaterialLocalizations.of(context);
           return Align(
             alignment: Alignment.topCenter,
@@ -279,7 +320,10 @@ class _PresenceScreenState extends State<PresenceScreen> {
                         style: TextStyle(color: theme.colorScheme.error),
                       ),
                     ),
-                  Text(l.presenceStatusSection, style: theme.textTheme.titleSmall),
+                  Text(
+                    l.presenceStatusSection,
+                    style: theme.textTheme.titleSmall,
+                  ),
                   const SizedBox(height: 8),
                   Wrap(
                     spacing: 8,
@@ -324,7 +368,8 @@ class _PresenceScreenState extends State<PresenceScreen> {
                         icon: const Icon(Icons.remove),
                         onPressed: _c.saving || p.capacity <= 1
                             ? null
-                            : () => unawaited(_c.save(capacity: p.capacity - 1)),
+                            : () =>
+                                  unawaited(_c.save(capacity: p.capacity - 1)),
                       ),
                       SizedBox(
                         width: 56,
@@ -341,7 +386,8 @@ class _PresenceScreenState extends State<PresenceScreen> {
                         icon: const Icon(Icons.add),
                         onPressed: _c.saving || p.capacity >= 50
                             ? null
-                            : () => unawaited(_c.save(capacity: p.capacity + 1)),
+                            : () =>
+                                  unawaited(_c.save(capacity: p.capacity + 1)),
                       ),
                     ],
                   ),
@@ -358,7 +404,10 @@ class _PresenceScreenState extends State<PresenceScreen> {
                         shift == null
                             ? l.shiftNone
                             : media.formatTimeOfDay(
-                                TimeOfDay(hour: shift.hour, minute: shift.minute),
+                                TimeOfDay(
+                                  hour: shift.hour,
+                                  minute: shift.minute,
+                                ),
                                 alwaysUse24HourFormat: true,
                               ),
                         key: const Key('shiftValue'),
@@ -368,7 +417,9 @@ class _PresenceScreenState extends State<PresenceScreen> {
                         key: const Key('shiftPick'),
                         icon: const Icon(Icons.schedule, size: 18),
                         label: Text(l.shiftPick),
-                        onPressed: _c.saving ? null : () => unawaited(_pickShift()),
+                        onPressed: _c.saving
+                            ? null
+                            : () => unawaited(_pickShift()),
                       ),
                       if (shift != null)
                         TextButton(

@@ -16,10 +16,12 @@ class PresenceController extends ChangeNotifier {
   PresenceController({
     required this.api,
     this.interval = presenceHeartbeatInterval,
-  });
+    DateTime Function()? now,
+  }) : _now = now ?? DateTime.now;
 
   final ConversationsApi api;
   final Duration interval;
+  final DateTime Function() _now;
 
   AgentPresence _presence = const AgentPresence();
   bool _loaded = false;
@@ -77,7 +79,9 @@ class PresenceController extends ChangeNotifier {
         status: status ?? current.status,
         mobileDuty: mobileDuty ?? current.mobileDuty,
         capacity: (capacity ?? current.capacity).clamp(1, 50),
-        shiftEndsAt: clearShift ? null : (shiftEndsAt ?? current.shiftEndsAt),
+        shiftEndsAt: clearShift
+            ? null
+            : _liveShift(shiftEndsAt ?? current.shiftEndsAt),
       );
       _loaded = true;
       _failed = false;
@@ -90,6 +94,10 @@ class PresenceController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// A shift end that already passed is never sent again (the server would read it as today's).
+  DateTime? _liveShift(DateTime? value) =>
+      value != null && value.isAfter(_now()) ? value : null;
 
   Future<void> heartbeat() async {
     try {

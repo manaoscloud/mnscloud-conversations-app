@@ -577,6 +577,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get offerAccept => 'Aceitar';
 
   @override
+  String get offerExpired => 'Oferta expirada';
+
+  @override
   String get toastAccepted => 'Conversa aceita.';
 
   @override

@@ -1150,6 +1150,12 @@ abstract class AppLocalizations {
   /// **'Accept'**
   String get offerAccept;
 
+  /// No description provided for @offerExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer expired'**
+  String get offerExpired;
+
   /// No description provided for @toastAccepted.
   ///
   /// In en, this message translates to:

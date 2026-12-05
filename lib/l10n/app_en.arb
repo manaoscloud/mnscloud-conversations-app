@@ -209,6 +209,7 @@
   "offerWaiting": "Waiting for acceptance · {time}",
   "@offerWaiting": {"placeholders": {"time": {"type": "String"}}},
   "offerAccept": "Accept",
+  "offerExpired": "Offer expired",
   "toastAccepted": "Conversation accepted.",
   "toastOfferNotYours": "This offer is no longer yours.",
   "presenceDotLabel": "Presence: {status}",
