@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 
@@ -18,6 +17,11 @@ const clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
 
 /// API code when the tenant has no usable file storage (uploads and media are impossible).
 const storageUnavailableCode = 'CONVERSATION_STORAGE_UNAVAILABLE';
+
+/// File protection codes (antivirus policy): the upload is refused and nothing is stored.
+const fileInfectedCode = 'FILE_SCAN_INFECTED';
+const fileScanTooLargeCode = 'FILE_SCAN_TOO_LARGE';
+const scanUnavailableCode = 'DOCUMENT_SCAN_UNAVAILABLE';
 
 enum ReplyKind { reply, note }
 
@@ -42,6 +46,9 @@ enum InboxNotice {
   mediaTooLarge,
   micDenied,
   voiceUnsupported,
+  fileInfected,
+  fileScanTooLarge,
+  scanUnavailable,
 }
 
 class InboxEvent {
@@ -172,8 +179,7 @@ class InboxController extends ChangeNotifier {
   }
 
   /// Page visibility, forwarded to the long-poll (paused after 5 hidden minutes).
-  void visibilityChanged(bool visible) =>
-      _watcher?.visibilityChanged(visible);
+  void visibilityChanged(bool visible) => _watcher?.visibilityChanged(visible);
 
   // ---- List ---------------------------------------------------------------------------------
 
@@ -453,12 +459,7 @@ class InboxController extends ChangeNotifier {
             pending.body == body &&
             pending.note == note
         ? pending
-        : _PendingMessage(
-            conversation.uuid,
-            body,
-            note,
-            newUuidV4(),
-          );
+        : _PendingMessage(conversation.uuid, body, note, newUuidV4());
     _pending = draft;
     _sending = true;
     notifyListeners();
@@ -574,6 +575,14 @@ class InboxController extends ChangeNotifier {
       } else if (error.code == storageUnavailableCode) {
         _pendingMedia = null;
         _emit(InboxNotice.storageUnavailable);
+      } else if (error.code == fileInfectedCode) {
+        _pendingMedia = null;
+        _emit(InboxNotice.fileInfected);
+      } else if (error.code == fileScanTooLargeCode) {
+        _pendingMedia = null;
+        _emit(InboxNotice.fileScanTooLarge);
+      } else if (error.code == scanUnavailableCode) {
+        _emit(InboxNotice.scanUnavailable);
       } else if (error.status == 413) {
         _pendingMedia = null;
         _emit(InboxNotice.mediaTooLarge);
@@ -582,7 +591,9 @@ class InboxController extends ChangeNotifier {
         _emit(InboxNotice.sendFailed);
       } else {
         _emit(
-          draft.media == null ? InboxNotice.uploadFailed : InboxNotice.sendFailed,
+          draft.media == null
+              ? InboxNotice.uploadFailed
+              : InboxNotice.sendFailed,
         );
       }
       return false;
@@ -610,7 +621,9 @@ class InboxController extends ChangeNotifier {
           }
           return _attachments[key] = value;
         })
-        .whenComplete(() => _loading.remove(key));
+        .whenComplete(() {
+          _loading.remove(key);
+        });
   }
 
   // ---- Actions ------------------------------------------------------------------------------
@@ -657,9 +670,8 @@ class InboxController extends ChangeNotifier {
     'CnvSnoozedUntil': until.toUtc().toIso8601String(),
   }, InboxNotice.snoozed);
 
-  Future<bool> setPriority(ConversationPriority priority) => _update({
-    'CnvPriority': priority.name,
-  }, InboxNotice.priorityChanged);
+  Future<bool> setPriority(ConversationPriority priority) =>
+      _update({'CnvPriority': priority.name}, InboxNotice.priorityChanged);
 
   /// Assigns to a member, or to a support team (which clears the person).
   Future<bool> transfer(Assignee target) => _update(

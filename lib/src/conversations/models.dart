@@ -222,38 +222,39 @@ class ConversationItem {
     );
   }
 
-  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) => ConversationItem(
-    uuid: uuid,
-    channelName: channelName,
-    channelKind: channelKind,
-    accountUuid: accountUuid,
-    accountName: accountName,
-    contactName: contactName,
-    contactPhone: contactPhone,
-    contactEmail: contactEmail,
-    contactExternalId: contactExternalId,
-    lastMessage: lastMessage,
-    unreadCount: unreadCount ?? this.unreadCount,
-    state: state,
-    priority: priority,
-    assignedUserUuid: assignedUserUuid,
-    assignedName: assignedName,
-    teamUuid: teamUuid,
-    lastMessageAt: lastMessageAt,
-    subject: subject,
-    serviceWindowEndsAt: serviceWindowEndsAt,
-    windowOpen: windowOpen,
-    snoozedUntil: snoozedUntil,
-    revision: revision,
-    customerUuid: customerUuid,
-    customerName: customerName,
-    crmContactUuid: crmContactUuid,
-    crmContactName: crmContactName,
-    crmLeadUuid: crmLeadUuid,
-    crmLeadName: crmLeadName,
-    offerExpiresAt: clearOffer ? null : offerExpiresAt,
-    assigneePresence: assigneePresence,
-  );
+  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) =>
+      ConversationItem(
+        uuid: uuid,
+        channelName: channelName,
+        channelKind: channelKind,
+        accountUuid: accountUuid,
+        accountName: accountName,
+        contactName: contactName,
+        contactPhone: contactPhone,
+        contactEmail: contactEmail,
+        contactExternalId: contactExternalId,
+        lastMessage: lastMessage,
+        unreadCount: unreadCount ?? this.unreadCount,
+        state: state,
+        priority: priority,
+        assignedUserUuid: assignedUserUuid,
+        assignedName: assignedName,
+        teamUuid: teamUuid,
+        lastMessageAt: lastMessageAt,
+        subject: subject,
+        serviceWindowEndsAt: serviceWindowEndsAt,
+        windowOpen: windowOpen,
+        snoozedUntil: snoozedUntil,
+        revision: revision,
+        customerUuid: customerUuid,
+        customerName: customerName,
+        crmContactUuid: crmContactUuid,
+        crmContactName: crmContactName,
+        crmLeadUuid: crmLeadUuid,
+        crmLeadName: crmLeadName,
+        offerExpiresAt: clearOffer ? null : offerExpiresAt,
+        assigneePresence: assigneePresence,
+      );
 }
 
 enum MessageDirection { inbound, outbound, internal }
@@ -308,10 +309,12 @@ class MessageItem {
   bool get hasMedia => media != null;
 
   /// Inbound media still being imported from the provider ("Baixando mídia…").
-  bool get mediaImporting => media == null && isMediaKind && importState == 'pending';
+  bool get mediaImporting =>
+      media == null && isMediaKind && importState == 'pending';
 
   /// Import gave up: the message keeps its label body ("Mídia indisponível").
-  bool get mediaUnavailable => media == null && isMediaKind && importState == 'failed';
+  bool get mediaUnavailable =>
+      media == null && isMediaKind && importState == 'failed';
 
   static MessageItem? fromJson(dynamic json) {
     if (json is! Map) return null;
@@ -321,7 +324,8 @@ class MessageItem {
     final direction = switch (_text(json, 'CnmDirection')) {
       'outbound' => MessageDirection.outbound,
       'internal' => MessageDirection.internal,
-      _ => kind == 'note' ? MessageDirection.internal : MessageDirection.inbound,
+      _ =>
+        kind == 'note' ? MessageDirection.internal : MessageDirection.inbound,
     };
     return MessageItem(
       uuid: uuid,
@@ -424,11 +428,11 @@ class MessagePage {
 
   static MessagePage fromBody(dynamic body) {
     final parsed = [
-      for (final item in itemsOf(body))
-        ?MessageItem.fromJson(item),
+      for (final item in itemsOf(body)) ?MessageItem.fromJson(item),
     ];
     final data = dataOf(body);
-    final cursor = data?['nextBefore'] ?? (body is Map ? body['nextBefore'] : null);
+    final cursor =
+        data?['nextBefore'] ?? (body is Map ? body['nextBefore'] : null);
     final next = cursor?.toString();
     return MessagePage(
       // The API answers newest first; the thread reads oldest to newest.
@@ -595,7 +599,10 @@ class UnreadSummary {
 
 /// One entry of the long-poll feed.
 class ConversationChange {
-  const ConversationChange({required this.conversationUuid, required this.kind});
+  const ConversationChange({
+    required this.conversationUuid,
+    required this.kind,
+  });
 
   final String conversationUuid;
   final String kind;

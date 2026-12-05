@@ -198,6 +198,8 @@ class _ComposerState extends State<Composer> {
 
   /// Starts a voice note from the tap (or the press) itself so the microphone permission prompt
   /// belongs to the gesture. [hold] means it ends when the finger lifts.
+  final GlobalKey _voiceKey = GlobalKey();
+
   Future<void> _startVoice({bool hold = false}) async {
     if (_recording != null || _starting) return;
     _starting = true;
@@ -461,42 +463,51 @@ class _ComposerState extends State<Composer> {
                       ],
                     ),
                   ),
-                if (_recording != null)
-                  RecordingBar(
-                    elapsed: _elapsed,
-                    onCancel: _discardRecording,
-                    onSend: () => unawaited(_finishVoice()),
-                  )
-                else
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: _recording != null
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.end,
                   children: [
-                    ..._attachButtons(l, controller, closed || note),
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: _onKey,
-                        child: TextField(
-                          key: const Key('composerField'),
-                          controller: _text,
-                          focusNode: _focus,
-                          minLines: 1,
-                          maxLines: 6,
-                          keyboardType: TextInputType.multiline,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(
-                            hintText: note
-                                ? l.composerHintNote
-                                : l.composerHintReply,
-                            isDense: true,
-                            border: const OutlineInputBorder(),
+                    if (_recording != null)
+                      Expanded(
+                        child: RecordingBar(
+                          elapsed: _elapsed,
+                          onCancel: _discardRecording,
+                          onSend: () => unawaited(_finishVoice()),
+                        ),
+                      )
+                    else ...[
+                      ..._attachButtons(l, controller, closed || note),
+                      Expanded(
+                        child: Focus(
+                          onKeyEvent: _onKey,
+                          child: TextField(
+                            key: const Key('composerField'),
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 6,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              hintText: note
+                                  ? l.composerHintNote
+                                  : l.composerHintReply,
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
+                      const SizedBox(width: 8),
+                    ],
+                    // The same element stays mounted while a hold-to-talk recording starts, or
+                    // the release of the finger would never reach it.
                     if (mediaPlatform.canRecordVoice &&
-                        voiceDeliverable(conversation.channel))
+                        voiceDeliverable(conversation.channel) &&
+                        (_recording == null || _holdMode))
                       VoiceButton(
+                        key: _voiceKey,
                         enabled: !(closed || note) && !controller.uploading,
                         tooltip: (closed || note)
                             ? l.attachDisabled
@@ -507,20 +518,23 @@ class _ComposerState extends State<Composer> {
                           if (_holdMode) unawaited(_finishVoice());
                         },
                       ),
-                    IconButton.filled(
-                      key: const Key('sendMessage'),
-                      tooltip: l.send,
-                      icon: controller.sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send),
-                      onPressed: controller.sending
-                          ? null
-                          : () => unawaited(_send()),
-                    ),
+                    if (_recording == null)
+                      IconButton.filled(
+                        key: const Key('sendMessage'),
+                        tooltip: l.send,
+                        icon: controller.sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send),
+                        onPressed: controller.sending
+                            ? null
+                            : () => unawaited(_send()),
+                      ),
                   ],
                 ),
               ],

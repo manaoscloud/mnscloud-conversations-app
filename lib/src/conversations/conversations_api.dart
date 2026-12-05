@@ -38,10 +38,7 @@ class ConversationsApi {
         'accountUUID': accountUuid,
       },
     );
-    return [
-      for (final item in itemsOf(body))
-        ?ConversationItem.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?ConversationItem.fromJson(item)];
   }
 
   Future<ConversationItem?> get(String uuid) async {
@@ -145,10 +142,7 @@ class ConversationsApi {
       'conversations/quick-replies',
       query: {'status': '1', 'limit': '500', 'accountUUID': accountUuid},
     );
-    return [
-      for (final item in itemsOf(body))
-        ?QuickReply.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?QuickReply.fromJson(item)];
   }
 
   Future<List<Assignee>> members({String? search}) async {
@@ -179,7 +173,9 @@ class ConversationsApi {
           if (item['SupportTeamUUID'] != null)
             Assignee(
               uuid: item['SupportTeamUUID'].toString(),
-              name: item['Name']?.toString() ?? item['SupportTeamUUID'].toString(),
+              name:
+                  item['Name']?.toString() ??
+                  item['SupportTeamUUID'].toString(),
               isTeam: true,
             ),
       ];
@@ -219,8 +215,9 @@ class ConversationsApi {
 
   // ---- Presence (C4) ------------------------------------------------------------------------
 
-  Future<AgentPresence> presence() async =>
-      AgentPresence.fromJson(dataOf(await client.get('conversations/presence')));
+  Future<AgentPresence> presence() async => AgentPresence.fromJson(
+    dataOf(await client.get('conversations/presence')),
+  );
 
   /// Upsert of the caller's presence; also counts as a heartbeat. [shiftEndsAt] is sent as UTC
   /// ISO-8601, or null to clear it.
@@ -252,10 +249,7 @@ class ConversationsApi {
       'conversations/presence/team',
       query: {'accountUUID': accountUuid},
     );
-    return [
-      for (final item in itemsOf(body))
-        ?TeamPresence.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?TeamPresence.fromJson(item)];
   }
 
   /// Accepts an offered conversation; 409 `CONVERSATION_OFFER_NOT_YOURS` when it is not mine.

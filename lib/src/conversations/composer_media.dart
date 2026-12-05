@@ -20,14 +20,18 @@ class VoiceButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The tooltip is hover-only: its own long-press recognizer would win the hold gesture.
     return GestureDetector(
       onLongPressStart: enabled ? (_) => onStart(hold: true) : null,
       onLongPressEnd: enabled ? (_) => onRelease() : null,
-      child: IconButton(
-        key: const Key('voiceRecord'),
-        tooltip: tooltip,
-        icon: const Icon(Icons.mic_none),
-        onPressed: enabled ? () => onStart(hold: false) : null,
+      child: Tooltip(
+        message: tooltip,
+        triggerMode: TooltipTriggerMode.manual,
+        child: IconButton(
+          key: const Key('voiceRecord'),
+          icon: const Icon(Icons.mic_none),
+          onPressed: enabled ? () => onStart(hold: false) : null,
+        ),
       ),
     );
   }

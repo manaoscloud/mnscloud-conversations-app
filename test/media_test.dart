@@ -71,7 +71,10 @@ FakeBackend mediaBackend(List<Object?> messages) {
 
 Future<void> openC1(WidgetTester tester) async {
   await tester.tap(find.byKey(const Key('conversation-c1')));
-  await tester.pumpAndSettle();
+  // Not pumpAndSettle: a pending media row keeps a spinner running forever.
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 void main() {
@@ -140,32 +143,44 @@ void main() {
   });
 
   group('api', () {
-    test('uploadAttachment posts multipart with voice and durationMs', () async {
-      final backend = FakeBackend();
-      backend.json('POST', 'conversations/c1/attachments', {
-        'data': {
-          'media': mediaJson(contentType: 'audio/ogg', voice: 1, durationMs: 4200),
-        },
-      });
-      final api = ConversationsApi(backend.api());
-      final media = await api.uploadAttachment(
-        'c1',
-        bytes: Uint8List.fromList('OggS-voice'.codeUnits),
-        fileName: 'voice.ogg',
-        contentType: 'audio/ogg',
-        voice: true,
-        durationMs: 4200,
-      );
-      expect(media.voice, isTrue);
-      final request = backend.where('POST', 'conversations/c1/attachments').single;
-      expect(request.headers['content-type'], startsWith('multipart/form-data'));
-      expect(request.headers['X-CSRF-Token'], 'csrf-token-1');
-      expect(request.body, contains('name="file"'));
-      expect(request.body, contains('filename="voice.ogg"'));
-      expect(request.body, contains('name="voice"'));
-      expect(request.body, contains('name="durationMs"'));
-      expect(request.body, contains('OggS-voice'));
-    });
+    test(
+      'uploadAttachment posts multipart with voice and durationMs',
+      () async {
+        final backend = FakeBackend();
+        backend.json('POST', 'conversations/c1/attachments', {
+          'data': {
+            'media': mediaJson(
+              contentType: 'audio/ogg',
+              voice: 1,
+              durationMs: 4200,
+            ),
+          },
+        });
+        final api = ConversationsApi(backend.api());
+        final media = await api.uploadAttachment(
+          'c1',
+          bytes: Uint8List.fromList('OggS-voice'.codeUnits),
+          fileName: 'voice.ogg',
+          contentType: 'audio/ogg',
+          voice: true,
+          durationMs: 4200,
+        );
+        expect(media.voice, isTrue);
+        final request = backend
+            .where('POST', 'conversations/c1/attachments')
+            .single;
+        expect(
+          request.headers['content-type'],
+          startsWith('multipart/form-data'),
+        );
+        expect(request.headers['X-CSRF-Token'], 'csrf-token-1');
+        expect(request.body, contains('name="file"'));
+        expect(request.body, contains('filename="voice.ogg"'));
+        expect(request.body, contains('name="voice"'));
+        expect(request.body, contains('name="durationMs"'));
+        expect(request.body, contains('OggS-voice'));
+      },
+    );
 
     test('a plain file sends neither voice nor durationMs', () async {
       final backend = FakeBackend();
@@ -187,34 +202,36 @@ void main() {
       final backend = FakeBackend();
       backend.json('POST', 'conversations/c1/attachments', {'data': {}});
       expect(
-        ConversationsApi(backend.api()).uploadAttachment(
-          'c1',
-          bytes: Uint8List(1),
-          fileName: 'a.png',
-        ),
+        ConversationsApi(backend.api())
+            .uploadAttachment('c1', bytes: Uint8List(1), fileName: 'a.png'),
         throwsA(isA<ApiException>()),
       );
     });
 
-    test('sendMedia sends the media object back with the clientMessageId', () async {
-      final backend = FakeBackend();
-      backend.json('POST', 'conversations/c1/messages', {'status': 'success'});
-      await ConversationsApi(backend.api()).sendMedia(
-        'c1',
-        kind: 'image',
-        media: MediaInfo.fromJson(mediaJson())!,
-        body: '  legenda ',
-        clientMessageId: 'cid-1',
-      );
-      final json = backend.requests.single.json;
-      expect(json['kind'], 'image');
-      expect(json['body'], 'legenda');
-      expect(json['clientMessageId'], 'cid-1');
-      final media = json['media'] as Map<String, dynamic>;
-      expect(media['key'], startsWith('tenants/t1/conversations/'));
-      expect(media['storageBucketUUID'], 'b1');
-      expect(media['voice'], 0);
-    });
+    test(
+      'sendMedia sends the media object back with the clientMessageId',
+      () async {
+        final backend = FakeBackend();
+        backend.json('POST', 'conversations/c1/messages', {
+          'status': 'success',
+        });
+        await ConversationsApi(backend.api()).sendMedia(
+          'c1',
+          kind: 'image',
+          media: MediaInfo.fromJson(mediaJson())!,
+          body: '  legenda ',
+          clientMessageId: 'cid-1',
+        );
+        final json = backend.requests.single.json;
+        expect(json['kind'], 'image');
+        expect(json['body'], 'legenda');
+        expect(json['clientMessageId'], 'cid-1');
+        final media = json['media'] as Map<String, dynamic>;
+        expect(media['key'], startsWith('tenants/t1/conversations/'));
+        expect(media['storageBucketUUID'], 'b1');
+        expect(media['voice'], 0);
+      },
+    );
 
     test('an empty caption is not sent', () async {
       final backend = FakeBackend();
@@ -270,7 +287,10 @@ void main() {
       backend.json(
         'POST',
         'conversations/c1/attachments',
-        uploadAnswer ?? {'data': {'media': mediaJson()}},
+        uploadAnswer ??
+            {
+              'data': {'media': mediaJson()},
+            },
         status: uploadStatus,
       );
       backend.json(
@@ -293,32 +313,49 @@ void main() {
       caption: caption,
     );
 
-    test('uploads, then sends the returned media, then reloads the thread', () async {
-      final (controller, backend) = await opened();
-      expect(await send(controller, caption: 'veja'), isTrue);
-      expect(backend.where('POST', 'conversations/c1/attachments'), hasLength(1));
-      final sent = backend.where('POST', 'conversations/c1/messages').single.json;
-      expect(sent['kind'], 'image');
-      expect(sent['body'], 'veja');
-      expect((sent['media'] as Map)['key'], contains('/conversations/'));
-      expect(controller.uploading, isFalse);
-    });
+    test(
+      'uploads, then sends the returned media, then reloads the thread',
+      () async {
+        final (controller, backend) = await opened();
+        expect(await send(controller, caption: 'veja'), isTrue);
+        expect(
+          backend.where('POST', 'conversations/c1/attachments'),
+          hasLength(1),
+        );
+        final sent = backend
+            .where('POST', 'conversations/c1/messages')
+            .single
+            .json;
+        expect(sent['kind'], 'image');
+        expect(sent['body'], 'veja');
+        expect((sent['media'] as Map)['key'], contains('/conversations/'));
+        expect(controller.uploading, isFalse);
+      },
+    );
 
-    test('a failed send keeps the upload and the clientMessageId for the retry', () async {
-      final (controller, backend) = await opened(
-        sendAnswer: {'code': 'X'},
-        sendStatus: 400,
-      );
-      expect(await send(controller), isFalse);
-      backend.json('POST', 'conversations/c1/messages', {'status': 'success'});
-      expect(await send(controller), isTrue);
-      expect(backend.where('POST', 'conversations/c1/attachments'), hasLength(1));
-      final ids = backend
-          .where('POST', 'conversations/c1/messages')
-          .map((r) => r.json['clientMessageId'])
-          .toSet();
-      expect(ids, hasLength(1));
-    });
+    test(
+      'a failed send keeps the upload and the clientMessageId for the retry',
+      () async {
+        final (controller, backend) = await opened(
+          sendAnswer: {'code': 'X'},
+          sendStatus: 400,
+        );
+        expect(await send(controller), isFalse);
+        backend.json('POST', 'conversations/c1/messages', {
+          'status': 'success',
+        });
+        expect(await send(controller), isTrue);
+        expect(
+          backend.where('POST', 'conversations/c1/attachments'),
+          hasLength(1),
+        );
+        final ids = backend
+            .where('POST', 'conversations/c1/messages')
+            .map((r) => r.json['clientMessageId'])
+            .toSet();
+        expect(ids, hasLength(1));
+      },
+    );
 
     test('storage unavailable is its own notice', () async {
       final (controller, _) = await opened(
@@ -331,6 +368,24 @@ void main() {
       await Future<void>.delayed(Duration.zero);
       expect(notices, contains(InboxNotice.storageUnavailable));
     });
+
+    for (final (code, status, notice) in [
+      (fileInfectedCode, 422, InboxNotice.fileInfected),
+      (fileScanTooLargeCode, 413, InboxNotice.fileScanTooLarge),
+      (scanUnavailableCode, 503, InboxNotice.scanUnavailable),
+    ]) {
+      test('$code maps to its own notice', () async {
+        final (controller, _) = await opened(
+          uploadAnswer: {'code': code},
+          uploadStatus: status,
+        );
+        final notices = <InboxNotice>[];
+        controller.events.listen((e) => notices.add(e.notice));
+        expect(await send(controller), isFalse);
+        await Future<void>.delayed(Duration.zero);
+        expect(notices, [notice]);
+      });
+    }
 
     test('a failed upload says so', () async {
       final (controller, _) = await opened(
@@ -439,7 +494,9 @@ void main() {
       });
     }
 
-    testWidgets('tapping the thumbnail opens the viewer with download', (tester) async {
+    testWidgets('tapping the thumbnail opens the viewer with download', (
+      tester,
+    ) async {
       final backend = mediaBackend([
         mediaMessage('m5', 'image', media: mediaJson(), importState: 'done'),
       ]);
@@ -453,8 +510,13 @@ void main() {
       await pumpInbox(tester, controller);
       await openC1(tester);
 
+      // Let the codec decode the thumbnail (it runs outside the fake clock).
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
       await tester.tap(find.byKey(const Key('image-m5')));
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.byKey(const Key('imageViewer')), findsOneWidget);
       await tester.tap(find.byKey(const Key('imageDownload')));
       expect(platform.saved.single.name, 'foto.png');
@@ -463,12 +525,18 @@ void main() {
       expect(find.byKey(const Key('imageViewer')), findsNothing);
     });
 
-    testWidgets('the audio player fetches on the first play and toggles', (tester) async {
+    testWidgets('the audio player fetches on the first play and toggles', (
+      tester,
+    ) async {
       final backend = mediaBackend([
         mediaMessage(
           'm4',
           'audio',
-          media: mediaJson(contentType: 'audio/ogg', durationMs: 10000, voice: 1),
+          media: mediaJson(
+            contentType: 'audio/ogg',
+            durationMs: 10000,
+            voice: 1,
+          ),
           importState: 'done',
         ),
       ]);
@@ -501,7 +569,11 @@ void main() {
         mediaMessage(
           'm3',
           'document',
-          media: mediaJson(contentType: 'application/pdf', fileName: 'a.pdf', size: 3),
+          media: mediaJson(
+            contentType: 'application/pdf',
+            fileName: 'a.pdf',
+            size: 3,
+          ),
           importState: 'done',
         ),
       ]);
@@ -547,42 +619,55 @@ void main() {
     }
 
     for (final size in [phone, desktop]) {
-      testWidgets('attach uploads, then sends the media with the caption at ${size.width.toInt()} px', (
-        tester,
-      ) async {
-        final (_, backend) = await composerOpen(tester, size: size);
-        platform.next = PickedFile(
-          bytes: Uint8List.fromList('abc'.codeUnits),
-          name: 'foto.png',
-          contentType: 'image/png',
-        );
-        await tester.enterText(find.byKey(const Key('composerField')), 'olha');
-        await tester.tap(find.byKey(const Key('attachFile')));
-        await tester.pumpAndSettle();
+      testWidgets(
+        'attach uploads, then sends the media with the caption at ${size.width.toInt()} px',
+        (tester) async {
+          final (_, backend) = await composerOpen(tester, size: size);
+          platform.next = PickedFile(
+            bytes: Uint8List.fromList('abc'.codeUnits),
+            name: 'foto.png',
+            contentType: 'image/png',
+          );
+          await tester.enterText(
+            find.byKey(const Key('composerField')),
+            'olha',
+          );
+          await tester.tap(find.byKey(const Key('attachFile')));
+          await tester.pumpAndSettle();
 
-        expect(platform.lastCapture, isFalse);
-        expect(platform.lastAccept, contains('application/pdf'));
-        final sent = backend.where('POST', 'conversations/c1/messages').single.json;
-        expect(sent['kind'], 'image');
-        expect(sent['body'], 'olha');
-        expect(find.text('olha'), findsNothing);
-      });
+          expect(platform.lastCapture, isFalse);
+          expect(platform.lastAccept, contains('application/pdf'));
+          final sent = backend
+              .where('POST', 'conversations/c1/messages')
+              .single
+              .json;
+          expect(sent['kind'], 'image');
+          expect(sent['body'], 'olha');
+          expect(find.text('olha'), findsNothing);
+        },
+      );
     }
 
-    testWidgets('the camera button exists on phones only and asks for capture', (tester) async {
-      final (_, backend) = await composerOpen(tester, size: phone);
-      expect(find.byKey(const Key('attachPhoto')), findsOneWidget);
-      platform.next = PickedFile(
-        bytes: Uint8List.fromList('abc'.codeUnits),
-        name: 'cam.jpg',
-        contentType: 'image/jpeg',
-      );
-      await tester.tap(find.byKey(const Key('attachPhoto')));
-      await tester.pumpAndSettle();
-      expect(platform.lastCapture, isTrue);
-      expect(platform.lastAccept, 'image/*');
-      expect(backend.where('POST', 'conversations/c1/attachments'), hasLength(1));
-    });
+    testWidgets(
+      'the camera button exists on phones only and asks for capture',
+      (tester) async {
+        final (_, backend) = await composerOpen(tester, size: phone);
+        expect(find.byKey(const Key('attachPhoto')), findsOneWidget);
+        platform.next = PickedFile(
+          bytes: Uint8List.fromList('abc'.codeUnits),
+          name: 'cam.jpg',
+          contentType: 'image/jpeg',
+        );
+        await tester.tap(find.byKey(const Key('attachPhoto')));
+        await tester.pumpAndSettle();
+        expect(platform.lastCapture, isTrue);
+        expect(platform.lastAccept, 'image/*');
+        expect(
+          backend.where('POST', 'conversations/c1/attachments'),
+          hasLength(1),
+        );
+      },
+    );
 
     testWidgets('no camera button on desktop', (tester) async {
       await composerOpen(tester);
@@ -597,24 +682,32 @@ void main() {
       expect(backend.where('POST', 'conversations/c1/attachments'), isEmpty);
     });
 
-    testWidgets('record, then send uploads a voice note with voice=1 and durationMs', (tester) async {
-      final (_, backend) = await composerOpen(tester);
-      await tester.tap(find.byKey(const Key('voiceRecord')));
-      await tester.pumpAndSettle();
-      expect(find.byKey(const Key('recordingBar')), findsOneWidget);
-      expect(find.byKey(const Key('composerField')), findsNothing);
-      expect(find.textContaining('00:00'), findsOneWidget);
+    testWidgets(
+      'record, then send uploads a voice note with voice=1 and durationMs',
+      (tester) async {
+        final (_, backend) = await composerOpen(tester);
+        await tester.tap(find.byKey(const Key('voiceRecord')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('recordingBar')), findsOneWidget);
+        expect(find.byKey(const Key('composerField')), findsNothing);
+        expect(find.textContaining('00:00'), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('voiceSend')));
-      await tester.pumpAndSettle();
-      expect(platform.recording.stopped, isTrue);
-      final upload = backend.where('POST', 'conversations/c1/attachments').single;
-      expect(upload.body, contains('name="voice"'));
-      expect(upload.body, contains('4200'));
-      expect(upload.body, contains('filename="voice-'));
-      expect(find.byKey(const Key('recordingBar')), findsNothing);
-      expect(backend.where('POST', 'conversations/c1/messages'), hasLength(1));
-    });
+        await tester.tap(find.byKey(const Key('voiceSend')));
+        await tester.pumpAndSettle();
+        expect(platform.recording.stopped, isTrue);
+        final upload = backend
+            .where('POST', 'conversations/c1/attachments')
+            .single;
+        expect(upload.body, contains('name="voice"'));
+        expect(upload.body, contains('4200'));
+        expect(upload.body, contains('filename="voice-'));
+        expect(find.byKey(const Key('recordingBar')), findsNothing);
+        expect(
+          backend.where('POST', 'conversations/c1/messages'),
+          hasLength(1),
+        );
+      },
+    );
 
     testWidgets('cancel throws the recording away', (tester) async {
       final (_, backend) = await composerOpen(tester);
@@ -648,10 +741,15 @@ void main() {
       expect(find.byKey(const Key('recordingBar')), findsOneWidget);
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(backend.where('POST', 'conversations/c1/attachments'), hasLength(1));
+      expect(
+        backend.where('POST', 'conversations/c1/attachments'),
+        hasLength(1),
+      );
     });
 
-    testWidgets('a denied microphone explains instead of recording', (tester) async {
+    testWidgets('a denied microphone explains instead of recording', (
+      tester,
+    ) async {
       await composerOpen(tester);
       platform.recordError = const MicrophoneDenied();
       await tester.tap(find.byKey(const Key('voiceRecord')));
@@ -660,7 +758,9 @@ void main() {
       expect(find.textContaining('microfone foi negado'), findsOneWidget);
     });
 
-    testWidgets('the voice button is hidden without a recorder', (tester) async {
+    testWidgets('the voice button is hidden without a recorder', (
+      tester,
+    ) async {
       mediaPlatform = FakeMediaPlatform(voice: false);
       await composerOpen(tester);
       expect(find.byKey(const Key('voiceRecord')), findsNothing);
@@ -669,8 +769,12 @@ void main() {
 
     testWidgets('a closed window disables attach and voice', (tester) async {
       await composerOpen(tester, windowClosed: true);
-      final attach = tester.widget<IconButton>(find.byKey(const Key('attachFile')));
-      final voice = tester.widget<IconButton>(find.byKey(const Key('voiceRecord')));
+      final attach = tester.widget<IconButton>(
+        find.byKey(const Key('attachFile')),
+      );
+      final voice = tester.widget<IconButton>(
+        find.byKey(const Key('voiceRecord')),
+      );
       expect(attach.onPressed, isNull);
       expect(voice.onPressed, isNull);
       expect(find.byKey(const Key('windowClosedBanner')), findsOneWidget);
@@ -689,7 +793,9 @@ void main() {
       await tester.tap(find.byKey(const Key('attachFile')));
       await tester.pumpAndSettle();
       expect(
-        find.text('Armazenamento de arquivos não está disponível para este ambiente'),
+        find.text(
+          'Armazenamento de arquivos não está disponível para este ambiente',
+        ),
         findsOneWidget,
       );
     });

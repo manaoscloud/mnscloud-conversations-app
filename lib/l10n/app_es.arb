@@ -207,5 +207,8 @@
   "noticeUploadFailed": "No se pudo subir el archivo. Inténtalo de nuevo.",
   "noticeMediaTooLarge": "El archivo es demasiado grande (límite de 16 MB).",
   "noticeMicDenied": "Se denegó el acceso al micrófono. Permítelo en el navegador para grabar.",
-  "noticeVoiceUnsupported": "La grabación de audio no está disponible en este navegador."
+  "noticeVoiceUnsupported": "La grabación de audio no está disponible en este navegador.",
+  "noticeFileInfected": "Archivo bloqueado por el antivirus.",
+  "noticeFileScanTooLarge": "Archivo demasiado grande.",
+  "noticeScanUnavailable": "Verificación de seguridad no disponible, inténtalo de nuevo."
 }

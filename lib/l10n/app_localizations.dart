@@ -1293,6 +1293,24 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Voice recording is not available in this browser.'**
   String get noticeVoiceUnsupported;
+
+  /// No description provided for @noticeFileInfected.
+  ///
+  /// In en, this message translates to:
+  /// **'File blocked by the antivirus.'**
+  String get noticeFileInfected;
+
+  /// No description provided for @noticeFileScanTooLarge.
+  ///
+  /// In en, this message translates to:
+  /// **'File too large.'**
+  String get noticeFileScanTooLarge;
+
+  /// No description provided for @noticeScanUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Security check unavailable, try again.'**
+  String get noticeScanUnavailable;
 }
 
 class _AppLocalizationsDelegate

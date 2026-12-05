@@ -589,7 +589,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attachPhoto => 'Take photo';
 
   @override
-  String get attachDisabled => 'Files can only be sent as a reply while the reply window is open.';
+  String get attachDisabled =>
+      'Files can only be sent as a reply while the reply window is open.';
 
   @override
   String get voiceRecord => 'Record voice note';
@@ -628,7 +629,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaPause => 'Pause';
 
   @override
-  String get noticeStorageUnavailable => 'File storage is not available for this environment';
+  String get noticeStorageUnavailable =>
+      'File storage is not available for this environment';
 
   @override
   String get noticeUploadFailed => 'Could not upload the file. Try again.';
@@ -637,8 +639,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get noticeMediaTooLarge => 'The file is too large (limit 16 MB).';
 
   @override
-  String get noticeMicDenied => 'Microphone access was denied. Allow it in the browser to record.';
+  String get noticeMicDenied =>
+      'Microphone access was denied. Allow it in the browser to record.';
 
   @override
-  String get noticeVoiceUnsupported => 'Voice recording is not available in this browser.';
+  String get noticeVoiceUnsupported =>
+      'Voice recording is not available in this browser.';
+
+  @override
+  String get noticeFileInfected => 'File blocked by the antivirus.';
+
+  @override
+  String get noticeFileScanTooLarge => 'File too large.';
+
+  @override
+  String get noticeScanUnavailable => 'Security check unavailable, try again.';
 }

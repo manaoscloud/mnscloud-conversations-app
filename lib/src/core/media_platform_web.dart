@@ -29,7 +29,10 @@ class _WebMediaPlatform implements MediaPlatform {
     final done = Completer<bool>();
     final script = web.document.createElement('script') as web.HTMLScriptElement
       ..src = _recorderScript;
-    script.addEventListener('load', ((web.Event _) => done.complete(true)).toJS);
+    script.addEventListener(
+      'load',
+      ((web.Event _) => done.complete(true)).toJS,
+    );
     script.addEventListener(
       'error',
       ((web.Event _) => done.complete(false)).toJS,
@@ -52,35 +55,36 @@ class _WebMediaPlatform implements MediaPlatform {
   }
 
   @override
-  Future<PickedFile?> pickFile({
-    required String accept,
-    bool capture = false,
-  }) {
+  Future<PickedFile?> pickFile({required String accept, bool capture = false}) {
     final done = Completer<PickedFile?>();
     final input = web.document.createElement('input') as web.HTMLInputElement
       ..type = 'file'
       ..accept = accept;
     if (capture) input.setAttribute('capture', 'environment');
+    Future<void> read() async {
+      final file = input.files?.item(0);
+      if (file == null) {
+        done.complete(null);
+        return;
+      }
+      try {
+        final buffer = await file.arrayBuffer().toDart;
+        done.complete(
+          PickedFile(
+            bytes: buffer.toDart.asUint8List(),
+            name: file.name,
+            contentType: file.type,
+          ),
+        );
+      } catch (_) {
+        done.complete(null);
+      }
+    }
+
     input.addEventListener(
       'change',
-      ((web.Event _) async {
-        final file = input.files?.item(0);
-        if (file == null) {
-          done.complete(null);
-          return;
-        }
-        try {
-          final buffer = await file.arrayBuffer().toDart;
-          done.complete(
-            PickedFile(
-              bytes: buffer.toDart.asUint8List(),
-              name: file.name,
-              contentType: file.type,
-            ),
-          );
-        } catch (_) {
-          done.complete(null);
-        }
+      ((web.Event _) {
+        unawaited(read());
       }).toJS,
     );
     input.addEventListener(

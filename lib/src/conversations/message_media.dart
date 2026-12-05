@@ -73,7 +73,12 @@ class MessageMedia extends StatelessWidget {
       return const SizedBox.shrink();
     }
     if (media.isImage) {
-      return _ImageThumb(message: message, media: media, load: load, color: color);
+      return _ImageThumb(
+        message: message,
+        media: media,
+        load: load,
+        color: color,
+      );
     }
     if (media.isAudio) {
       return AudioMessage(
@@ -119,10 +124,8 @@ class _StateRow extends StatelessWidget {
           Flexible(
             child: Text(
               text,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: color,
-                fontStyle: FontStyle.italic,
-              ),
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: color, fontStyle: FontStyle.italic),
             ),
           ),
         ],
@@ -175,7 +178,11 @@ class _ImageThumbState extends State<_ImageThumb> {
             key: Key('imageRetry-${widget.message.uuid}'),
             onTap: _retry,
             child: _StateRow(
-              icon: Icon(Icons.broken_image_outlined, size: 18, color: widget.color),
+              icon: Icon(
+                Icons.broken_image_outlined,
+                size: 18,
+                color: widget.color,
+              ),
               text: l.mediaLoadFailed,
               color: widget.color,
             ),
@@ -192,11 +199,7 @@ class _ImageThumbState extends State<_ImageThumb> {
         return GestureDetector(
           key: Key('image-${widget.message.uuid}'),
           onTap: () => unawaited(
-            showImageViewer(
-              context,
-              bytes: data.bytes,
-              media: widget.media,
-            ),
+            showImageViewer(context, bytes: data.bytes, media: widget.media),
           ),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(10),
@@ -502,7 +505,9 @@ class _AudioMessageState extends State<AudioMessage> {
           Text(
             total == null
                 ? '--:--'
-                : formatDuration(playing || position > Duration.zero ? position : total),
+                : formatDuration(
+                    playing || position > Duration.zero ? position : total,
+                  ),
             key: Key('audioTime-${widget.message.uuid}'),
             style: theme.textTheme.labelSmall?.copyWith(color: widget.color),
           ),

@@ -597,7 +597,8 @@ class AppLocalizationsEs extends AppLocalizations {
   String get attachPhoto => 'Tomar foto';
 
   @override
-  String get attachDisabled => 'Los archivos solo se pueden enviar como respuesta mientras la ventana de respuesta está abierta.';
+  String get attachDisabled =>
+      'Los archivos solo se pueden enviar como respuesta mientras la ventana de respuesta está abierta.';
 
   @override
   String get voiceRecord => 'Grabar audio';
@@ -636,17 +637,32 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mediaPause => 'Pausar';
 
   @override
-  String get noticeStorageUnavailable => 'El almacenamiento de archivos no está disponible para este entorno';
+  String get noticeStorageUnavailable =>
+      'El almacenamiento de archivos no está disponible para este entorno';
 
   @override
-  String get noticeUploadFailed => 'No se pudo subir el archivo. Inténtalo de nuevo.';
+  String get noticeUploadFailed =>
+      'No se pudo subir el archivo. Inténtalo de nuevo.';
 
   @override
-  String get noticeMediaTooLarge => 'El archivo es demasiado grande (límite de 16 MB).';
+  String get noticeMediaTooLarge =>
+      'El archivo es demasiado grande (límite de 16 MB).';
 
   @override
-  String get noticeMicDenied => 'Se denegó el acceso al micrófono. Permítelo en el navegador para grabar.';
+  String get noticeMicDenied =>
+      'Se denegó el acceso al micrófono. Permítelo en el navegador para grabar.';
 
   @override
-  String get noticeVoiceUnsupported => 'La grabación de audio no está disponible en este navegador.';
+  String get noticeVoiceUnsupported =>
+      'La grabación de audio no está disponible en este navegador.';
+
+  @override
+  String get noticeFileInfected => 'Archivo bloqueado por el antivirus.';
+
+  @override
+  String get noticeFileScanTooLarge => 'Archivo demasiado grande.';
+
+  @override
+  String get noticeScanUnavailable =>
+      'Verificación de seguridad no disponible, inténtalo de nuevo.';
 }
