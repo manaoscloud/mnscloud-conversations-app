@@ -163,4 +163,52 @@ class ConversationsApi {
     );
     return EventsBatch.fromBody(body);
   }
+
+  // ---- Presence (C4) ------------------------------------------------------------------------
+
+  Future<AgentPresence> presence() async =>
+      AgentPresence.fromJson(dataOf(await client.get('conversations/presence')));
+
+  /// Upsert of the caller's presence; also counts as a heartbeat. [shiftEndsAt] is sent as UTC
+  /// ISO-8601, or null to clear it.
+  Future<AgentPresence> setPresence({
+    required PresenceStatus status,
+    required bool mobileDuty,
+    required int capacity,
+    DateTime? shiftEndsAt,
+  }) async => AgentPresence.fromJson(
+    dataOf(
+      await client.put(
+        'conversations/presence',
+        body: {
+          'status': status.name,
+          'mobileDuty': mobileDuty,
+          'capacity': capacity,
+          'shiftEndsAt': shiftEndsAt?.toUtc().toIso8601String(),
+        },
+      ),
+    ),
+  );
+
+  Future<AgentPresence> heartbeat() async => AgentPresence.fromJson(
+    dataOf(await client.post('conversations/presence/heartbeat')),
+  );
+
+  Future<List<TeamPresence>> teamPresence({String? accountUuid}) async {
+    final body = await client.get(
+      'conversations/presence/team',
+      query: {'accountUUID': accountUuid},
+    );
+    return [
+      for (final item in itemsOf(body))
+        ?TeamPresence.fromJson(item),
+    ];
+  }
+
+  /// Accepts an offered conversation; 409 `CONVERSATION_OFFER_NOT_YOURS` when it is not mine.
+  Future<ConversationItem?> accept(String uuid) async {
+    final body = await client.post('conversations/$uuid/accept');
+    final data = dataOf(body);
+    return ConversationItem.fromJson(data?['conversation'] ?? data);
+  }
 }
