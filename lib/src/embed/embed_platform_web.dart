@@ -11,11 +11,15 @@ web.Window? _peer(EmbedMode mode) {
   switch (mode) {
     case EmbedMode.app:
       final parent = web.window.parent;
-      if (parent == null || parent.strictEquals(web.window)) return null;
+      if (parent == null || parent.strictEquals(web.window).toDart) {
+        return null;
+      }
       return parent;
     case EmbedMode.popout:
       final opener = web.window.opener;
-      return opener is web.Window ? opener : null;
+      return opener != null && opener.isA<web.Window>()
+          ? opener as web.Window
+          : null;
     case EmbedMode.none:
       return null;
   }
@@ -50,7 +54,7 @@ class _WebTransport implements EmbedTransport {
       listener(
         EmbedMessage(
           origin: event.origin,
-          fromPeer: source != null && source.strictEquals(_peer),
+          fromPeer: source != null && source.strictEquals(_peer).toDart,
           data: event.data.dartify(),
         ),
       );

@@ -38,10 +38,9 @@ class EmbedBridge {
   EmbedBridge({
     required this.transport,
     required this.mode,
-    EmbedCommands commands = const EmbedCommands(),
+    this._commands = const EmbedCommands(),
     DateTime Function()? now,
-  }) : _commands = commands,
-       _now = now ?? DateTime.now {
+  }) : _now = now ?? DateTime.now {
     _cancel = transport.listen(_onMessage);
   }
 
@@ -121,10 +120,10 @@ class EmbedBridge {
     return true;
   }
 
-  /// Click-to-call. Spaces, dashes, dots and parentheses are dropped; false when the rest is not a
+  /// Click-to-call. Spaces (not other whitespace), dashes, dots and parentheses are dropped; false when the rest is not a
   /// phone number (nothing is sent).
   bool sendCall(String number) {
-    final cleaned = number.replaceAll(RegExp(r'[\s().-]'), '');
+    final cleaned = number.replaceAll(RegExp(r'[ ().-]'), '');
     if (!_phonePattern.hasMatch(cleaned)) return false;
     _send('call', {'number': cleaned});
     return true;
