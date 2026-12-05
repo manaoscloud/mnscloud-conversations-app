@@ -73,6 +73,8 @@ void setAppBadge(int count) {
 
 String userAgent() => web.window.navigator.userAgent;
 
+String language() => web.window.navigator.language;
+
 void setDocumentTitle(String title) {
   web.document.title = title;
 }

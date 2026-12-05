@@ -15,6 +15,7 @@ import '../notifications/deep_link.dart';
 import '../notifications/notifications_api.dart';
 import '../notifications/notifications_controller.dart';
 import '../notifications/notifications_page.dart';
+import '../notifications/push_platform.dart';
 import '../version/app_build_info.dart';
 import '../pwa/install_app_button.dart';
 import '../pwa/pwa.dart';
@@ -105,6 +106,7 @@ class AppShell extends StatefulWidget {
     this.openInApp,
     this.embed,
     this.onNotificationClick,
+    this.push,
   });
 
   final SessionController session;
@@ -117,6 +119,9 @@ class AppShell extends StatefulWidget {
   /// Registers the listener of a notification clicked while the app is open (tests); by default
   /// the one of the PWA bridge.
   final void Function(void Function(String url) listener)? onNotificationClick;
+
+  /// Web Push of the browser (tests); by default the PWA bridge.
+  final PushPlatform? push;
 
   @override
   State<AppShell> createState() => _AppShellState();
@@ -131,6 +136,7 @@ class _AppShellState extends State<AppShell> {
   StreamSubscription<String>? _assignments;
   DeepLink? _pendingLink;
   bool _closed = false;
+  late final BrowserDeviceSync _deviceSync;
   final GlobalKey<PopupMenuButtonState<EnvironmentAccess>> _environmentMenu =
       GlobalKey<PopupMenuButtonState<EnvironmentAccess>>();
 
@@ -150,6 +156,13 @@ class _AppShellState extends State<AppShell> {
     _inbox = _createInbox();
     _inbox.addListener(_syncBadge);
     _session.addListener(_onSession);
+    _deviceSync = BrowserDeviceSync(
+      api: NotificationsApi(_session.api),
+      push: widget.push,
+      locale: _pushLanguage(),
+    );
+    // Shared browser: the signed-in user takes this browser's endpoint over at once.
+    unawaited(_deviceSync.refresh());
     // A notification opened the app: its conversation opens once the inbox exists.
     final link = _session.takeDeepLink();
     if (link != null) unawaited(_inbox.openByUuid(link.conversationUuid));
@@ -231,14 +244,24 @@ class _AppShellState extends State<AppShell> {
     }
   }
 
+  /// The language of the notification texts: the chosen app language, or the browser language
+  /// when the app follows the system.
+  String _pushLanguage() => appLocale.value?.languageCode ?? browser.language();
+
+  Future<void> _signOut() async {
+    await _deviceSync.revokeForSignOut();
+    await _session.signOut();
+  }
+
   void _openAlerts() {
-    final language = Localizations.localeOf(context).languageCode;
+    final language = _pushLanguage();
     unawaited(
       Navigator.of(context).push<void>(
         MaterialPageRoute<void>(
           builder: (_) => NotificationsPage(
             create: () => NotificationsController(
               api: NotificationsApi(_session.api),
+              push: widget.push,
               locale: language,
             ),
           ),
@@ -305,7 +328,11 @@ class _AppShellState extends State<AppShell> {
                 session: _session,
               ),
             if (bridge == null) const InstallAppButton(),
-            _AccountMenu(session: _session, onAlerts: _openAlerts),
+            _AccountMenu(
+              session: _session,
+              onAlerts: _openAlerts,
+              onSignOut: _signOut,
+            ),
             const SizedBox(width: 4),
           ],
         ),
@@ -431,10 +458,15 @@ class _EnvironmentMenu extends StatelessWidget {
 }
 
 class _AccountMenu extends StatelessWidget {
-  const _AccountMenu({required this.session, required this.onAlerts});
+  const _AccountMenu({
+    required this.session,
+    required this.onAlerts,
+    required this.onSignOut,
+  });
 
   final SessionController session;
   final VoidCallback onAlerts;
+  final Future<void> Function() onSignOut;
 
   @override
   Widget build(BuildContext context) {
@@ -445,7 +477,7 @@ class _AccountMenu extends StatelessWidget {
       tooltip: user.displayName,
       onSelected: (value) {
         if (value == 'signout') {
-          unawaited(session.signOut());
+          unawaited(onSignOut());
         } else if (value == 'alerts') {
           onAlerts();
         } else {

@@ -7,7 +7,8 @@ const notificationsApp = 'conversations-app';
 /// Default time zone of the quiet hours (the server default, kept when the API sends none).
 const defaultNotificationTimeZone = 'America/Manaus';
 
-/// The only time zones the quiet hours accept: the Brazilian IANA zones plus UTC.
+/// The only time zones the quiet hours offer: the 16 Brazilian IANA zones (the database cannot
+/// resolve `UTC`).
 const notificationTimeZones = <String>[
   'America/Noronha',
   'America/Belem',
@@ -25,7 +26,6 @@ const notificationTimeZones = <String>[
   'America/Manaus',
   'America/Eirunepe',
   'America/Rio_Branco',
-  'UTC',
 ];
 
 String? _string(Map<dynamic, dynamic> map, List<String> keys) {
@@ -163,26 +163,24 @@ class NotificationPreferences {
 
   static NotificationPreferences fromJson(Map<dynamic, dynamic> json) =>
       NotificationPreferences(
-        assigned: _flag(json, ['assigned', 'UnpAssigned'], or: true),
-        mentions: _flag(json, ['mentions', 'UnpMentions'], or: true),
-        transfers: _flag(json, ['transfers', 'UnpTransfers'], or: true),
-        teamQueue: _flag(json, ['teamQueue', 'UnpTeamQueue'], or: false),
-        quietStart: QuietTime.parse(json['quietStart'] ?? json['UnpQuietStart']),
-        quietEnd: QuietTime.parse(json['quietEnd'] ?? json['UnpQuietEnd']),
-        timeZone:
-            _string(json, ['timeZone', 'UnpTimeZone']) ??
-            defaultNotificationTimeZone,
+        assigned: _flag(json, ['UnpAssigned'], or: true),
+        mentions: _flag(json, ['UnpMentions'], or: true),
+        transfers: _flag(json, ['UnpTransfers'], or: true),
+        teamQueue: _flag(json, ['UnpTeamQueue'], or: false),
+        quietStart: QuietTime.parse(json['UnpQuietStart']),
+        quietEnd: QuietTime.parse(json['UnpQuietEnd']),
+        timeZone: _string(json, ['UnpTimeZone']) ?? defaultNotificationTimeZone,
       );
 
-  /// Body of the PUT (the app is in the query). Both quiet bounds are sent as `null` when the window is off.
+  /// Body of the PUT, with the API field names (the app is in the query). Both quiet bounds are sent as `null` when the window is off.
   Map<String, Object?> toJson() => {
-    'assigned': assigned,
-    'mentions': mentions,
-    'transfers': transfers,
-    'teamQueue': teamQueue,
-    'quietStart': quietEnabled ? quietStart!.text : null,
-    'quietEnd': quietEnabled ? quietEnd!.text : null,
-    'timeZone': timeZone,
+    'UnpAssigned': assigned ? 1 : 0,
+    'UnpMentions': mentions ? 1 : 0,
+    'UnpTransfers': transfers ? 1 : 0,
+    'UnpTeamQueue': teamQueue ? 1 : 0,
+    'UnpQuietStart': quietEnabled ? quietStart!.text : null,
+    'UnpQuietEnd': quietEnabled ? quietEnd!.text : null,
+    'UnpTimeZone': timeZone,
   };
 
   @override
@@ -206,6 +204,17 @@ class NotificationPreferences {
     quietEnd,
     timeZone,
   );
+}
+
+/// The API push locale (`pt-BR`, `en-US`, `es-ES`) of a language tag (`pt`, `en-GB`, ...);
+/// anything else is `pt-BR`.
+String pushLocaleFor(String? tag) {
+  final language = (tag ?? '').toLowerCase().split(RegExp('[-_]')).first;
+  return switch (language) {
+    'en' => 'en-US',
+    'es' => 'es-ES',
+    _ => 'pt-BR',
+  };
 }
 
 /// What this browser sends to register itself.

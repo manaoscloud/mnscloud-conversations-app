@@ -155,7 +155,7 @@ void main() {
           p256dh: 'BP-key',
           auth: 'auth-secret',
           label: 'Chrome · Windows',
-          locale: 'pt',
+          locale: 'pt-BR',
         ),
       );
       expect(uuid, deviceUuid);
@@ -170,7 +170,7 @@ void main() {
           'keys': {'p256dh': 'BP-key', 'auth': 'auth-secret'},
         },
         'label': 'Chrome · Windows',
-        'locale': 'pt',
+        'locale': 'pt-BR',
       });
     });
 
@@ -210,13 +210,13 @@ void main() {
       final put = backend.where('PUT', 'notifications/preferences').single;
       expect(put.uri.queryParameters['app'], 'conversations-app');
       expect(put.json, {
-        'assigned': true,
-        'mentions': true,
-        'transfers': true,
-        'teamQueue': true,
-        'quietStart': '22:00',
-        'quietEnd': '07:30',
-        'timeZone': 'America/Manaus',
+        'UnpAssigned': 1,
+        'UnpMentions': 1,
+        'UnpTransfers': 1,
+        'UnpTeamQueue': 1,
+        'UnpQuietStart': '22:00',
+        'UnpQuietEnd': '07:30',
+        'UnpTimeZone': 'America/Manaus',
       });
       expect(saved, preferences);
     });
@@ -268,8 +268,8 @@ void main() {
 
     test('registration needs an https endpoint and both keys', () {
       expect(
-        registrationFrom(subscriptionJson, userAgent: chromeWindows, locale: 'es')?.locale,
-        'es',
+        registrationFrom(subscriptionJson, userAgent: chromeWindows, locale: 'es-ES')?.locale,
+        'es-ES',
       );
       expect(
         registrationFrom(
@@ -349,7 +349,7 @@ void main() {
       expect(body['transport'], 'webpush');
       expect(body['platform'], 'windows');
       expect(body['label'], 'Chrome · Windows');
-      expect(body['locale'], 'en');
+      expect(body['locale'], 'en-US');
       expect(controller.currentDeviceUuid, deviceUuid);
       expect(controller.devices.map((d) => d.uuid), [deviceUuid]);
       // The key was not fetched twice.
@@ -367,7 +367,7 @@ void main() {
       expect(backend.where('POST', 'notifications/devices'), isEmpty);
     });
 
-    test('a failed registration unsubscribes the browser and can be retried', () async {
+    test('a failed registration keeps the shared browser subscription and can be retried', () async {
       final backend = notificationsBackend();
       backend.json('POST', 'notifications/devices', {'message': 'bad'}, status: 422);
       final push = FakePush();
@@ -376,7 +376,7 @@ void main() {
       await controller.enable();
       expect(controller.status, NotificationStatus.off);
       expect(controller.problem, NotificationProblem.enableFailed);
-      expect(push.unsubscribed, 1);
+      expect(push.unsubscribed, 0);
     });
 
     test('an already allowed browser is registered again and shown as active', () async {
@@ -409,6 +409,136 @@ void main() {
       expect(push.unsubscribed, 1);
       expect(controller.devices, isEmpty);
       expect(controller.currentDeviceUuid, isNull);
+    });
+
+    test('disable keeps the shared subscription when other devices exist', () async {
+      final backend = notificationsBackend(devices: [deviceJson(otherDeviceUuid)]);
+      final push = FakePush();
+      final controller = controllerOver(backend, push);
+      await controller.load();
+      await controller.enable();
+      await controller.disable();
+      expect(backend.where('DELETE', 'notifications/devices/$deviceUuid'), hasLength(1));
+      expect(push.unsubscribed, 0);
+      expect(controller.status, NotificationStatus.off);
+    });
+
+    test('errors never unsubscribe the browser (403, 409, 5xx, network)', () async {
+      for (final status in [403, 409, 500, 0]) {
+        final backend = notificationsBackend();
+        if (status == 0) {
+          backend.on('POST', 'notifications/devices', (_) => throw const ApiException(0));
+        } else {
+          backend.json('POST', 'notifications/devices', {
+            'code': status == 403
+                ? 'NOTIFICATION_DEVICE_REVOKED_BY_ADMIN'
+                : status == 409
+                ? 'NOTIFICATION_DEVICE_LIMIT'
+                : 'X',
+          }, status: status);
+        }
+        final push = FakePush();
+        final controller = controllerOver(backend, push);
+        await controller.load();
+        await controller.enable();
+        expect(push.unsubscribed, 0, reason: 'status $status');
+        expect(
+          controller.problem,
+          switch (status) {
+            403 => NotificationProblem.deviceRevokedByAdmin,
+            409 => NotificationProblem.deviceLimit,
+            _ => NotificationProblem.enableFailed,
+          },
+        );
+      }
+      // load() with an admin-revoked device keeps the subscription too.
+      final backend = notificationsBackend()
+        ..json('POST', 'notifications/devices', {
+          'code': 'NOTIFICATION_DEVICE_REVOKED_BY_ADMIN',
+        }, status: 403);
+      final push = FakePush(permissionState: 'granted', subscription: subscriptionJson);
+      final controller = controllerOver(backend, push);
+      await controller.load();
+      expect(controller.problem, NotificationProblem.deviceRevokedByAdmin);
+      expect(push.unsubscribed, 0);
+    });
+
+    test('push locale mapping', () {
+      expect(pushLocaleFor('pt'), 'pt-BR');
+      expect(pushLocaleFor('en'), 'en-US');
+      expect(pushLocaleFor('en-GB'), 'en-US');
+      expect(pushLocaleFor('es_AR'), 'es-ES');
+      expect(pushLocaleFor('fr'), 'pt-BR');
+      expect(pushLocaleFor(''), 'pt-BR');
+      expect(pushLocaleFor(null), 'pt-BR');
+    });
+
+    test('shared browser: silent refresh at start and revoke at sign-out', () async {
+      final backend = notificationsBackend();
+      final push = FakePush(permissionState: 'granted', subscription: subscriptionJson);
+      final sync = BrowserDeviceSync(
+        api: NotificationsApi(backend.api()),
+        push: push,
+        locale: 'es',
+      );
+      await sync.refresh();
+      final post = backend.where('POST', 'notifications/devices').single.json;
+      expect(post['locale'], 'es-ES');
+      expect(sync.deviceUuid, deviceUuid);
+
+      await sync.revokeForSignOut();
+      expect(backend.where('DELETE', 'notifications/devices/$deviceUuid'), hasLength(1));
+      expect(push.unsubscribed, 0);
+    });
+
+    test('shared browser: no permission or subscription does nothing; errors are swallowed', () async {
+      final backend = notificationsBackend();
+      final off = BrowserDeviceSync(
+        api: NotificationsApi(backend.api()),
+        push: FakePush(),
+      );
+      await off.refresh();
+      await off.revokeForSignOut();
+      expect(backend.requests.where((r) => r.route.startsWith('notifications/devices')), isEmpty);
+
+      backend.json('DELETE', 'notifications/devices/$deviceUuid', {'m': 'x'}, status: 403);
+      final sync = BrowserDeviceSync(
+        api: NotificationsApi(backend.api()),
+        push: FakePush(permissionState: 'granted', subscription: subscriptionJson),
+      );
+      await sync.revokeForSignOut();
+      expect(backend.where('POST', 'notifications/devices'), hasLength(1));
+      expect(backend.where('DELETE', 'notifications/devices/$deviceUuid'), hasLength(1));
+    });
+
+    testWidgets('app shell refreshes the registration at start and revokes it on sign-out', (
+      tester,
+    ) async {
+      sizeTo(tester, const Size(400, 800));
+      final backend = shellBackend();
+      backend.json('POST', 'notifications/devices', {
+        'data': {'uuid': deviceUuid},
+      });
+      backend.json('DELETE', 'notifications/devices/$deviceUuid', {'status': 'success'});
+      backend.json('POST', 'auth/signout', {});
+      final visited = <String>[];
+      final session = SessionController(backend.api(navigate: visited.add));
+      await session.start();
+      final push = FakePush(permissionState: 'granted', subscription: subscriptionJson);
+      await tester.pumpWidget(
+        host(AppShell(session: session, realtime: false, push: push, onNotificationClick: (_) {})),
+      );
+      await tester.pumpAndSettle();
+      expect(backend.where('POST', 'notifications/devices'), hasLength(1));
+
+      await tester.tap(find.byKey(const Key('accountMenu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('signOut')));
+      await tester.pumpAndSettle();
+      expect(backend.where('DELETE', 'notifications/devices/$deviceUuid'), hasLength(1));
+      expect(backend.where('POST', 'auth/signout'), hasLength(1));
+      expect(push.unsubscribed, 0);
+      expect(visited, ['/signin']);
     });
 
     test('revoking another device keeps this one active', () async {
@@ -709,14 +839,14 @@ void main() {
 
       await tester.tap(find.byKey(const Key('prefTeamQueue')));
       await tester.pumpAndSettle();
-      expect(backend.where('PUT', 'notifications/preferences').single.json['teamQueue'], isTrue);
+      expect(backend.where('PUT', 'notifications/preferences').single.json['UnpTeamQueue'], 1);
 
       expect(find.byKey(const Key('quietStart')), findsNothing);
       await tester.tap(find.byKey(const Key('prefQuiet')));
       await tester.pumpAndSettle();
       final put = backend.where('PUT', 'notifications/preferences').last.json;
-      expect(put['quietStart'], '22:00');
-      expect(put['quietEnd'], '07:00');
+      expect(put['UnpQuietStart'], '22:00');
+      expect(put['UnpQuietEnd'], '07:00');
       expect(find.byKey(const Key('quietStart')), findsOneWidget);
     });
 
@@ -738,12 +868,12 @@ void main() {
         await tester.pumpAndSettle();
         expect(backend.where('POST', 'notifications/devices'), hasLength(1));
         expect(controller.status, NotificationStatus.off);
-        expect(push.unsubscribed, 1);
+        expect(push.unsubscribed, 0);
         expect(find.textContaining(scenario.$3), findsOneWidget);
       });
     }
 
-    testWidgets('quiet hours time zone offers only Brazilian zones and UTC', (tester) async {
+    testWidgets('quiet hours time zone offers only the 16 Brazilian zones', (tester) async {
       final backend = notificationsBackend();
       await pumpPage(tester, backend, FakePush(permissionState: 'unsupported'));
       await tester.tap(find.byKey(const Key('prefQuiet')));
@@ -756,11 +886,13 @@ void main() {
       await tester.tap(find.text('America/Sao_Paulo').last);
       await tester.pumpAndSettle();
       expect(
-        backend.where('PUT', 'notifications/preferences').last.json['timeZone'],
+        backend.where('PUT', 'notifications/preferences').last.json['UnpTimeZone'],
         'America/Sao_Paulo',
       );
-      expect(notificationTimeZones, contains('UTC'));
-      expect(notificationTimeZones.every((z) => z == 'UTC' || z.startsWith('America/')), isTrue);
+      expect(notificationTimeZones, hasLength(16));
+      expect(notificationTimeZones, isNot(contains('UTC')));
+      expect(notificationTimeZones.every((z) => z.startsWith('America/')), isTrue);
+      expect(defaultNotificationTimeZone, 'America/Manaus');
     });
   });
 }

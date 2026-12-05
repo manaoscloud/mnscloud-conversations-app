@@ -62,7 +62,8 @@ class NotificationsController extends ChangeNotifier {
   final NotificationsApi api;
   final PushPlatform push;
 
-  /// Language of the generic notification texts (`pt`, `en`, `es`).
+  /// Language of the generic notification texts (`pt`, `en`, `es`, or a browser tag); sent to the
+  /// API as `pt-BR`, `en-US` or `es-ES`.
   final String locale;
 
   NotificationStatus _status = NotificationStatus.loading;
@@ -139,10 +140,8 @@ class NotificationsController extends ChangeNotifier {
         _problem = problem == NotificationProblem.enableFailed
             ? NotificationProblem.loadFailed
             : problem;
-        // An admin revoked this device: drop the browser subscription, never re-register it.
-        if (problem == NotificationProblem.deviceRevokedByAdmin) {
-          await push.unsubscribe();
-        }
+        // The browser subscription is shared by every user registered on this browser: it is
+        // never dropped because of an API error. An admin revoke only stops here.
       }
     }
     _status = NotificationStatus.off;
@@ -217,8 +216,8 @@ class NotificationsController extends ChangeNotifier {
       notifyListeners();
     } on ApiException catch (error) {
       if (error.isUnauthorized) return;
-      // The browser is subscribed but the server does not know it: drop it, the user can retry.
-      await push.unsubscribe();
+      // The browser subscription is shared by every user of this browser: keep it, the user
+      // can retry.
       _fail(_registrationProblem(error), NotificationStatus.off);
     }
   }
@@ -237,7 +236,7 @@ class NotificationsController extends ChangeNotifier {
     final registration = registrationFrom(
       subscriptionJson,
       userAgent: push.userAgent(),
-      locale: locale,
+      locale: pushLocaleFor(locale),
     );
     if (registration == null) {
       throw const ApiException(0, code: 'SUBSCRIPTION_INVALID');
@@ -245,7 +244,8 @@ class NotificationsController extends ChangeNotifier {
     _currentDeviceUuid = await api.registerDevice(registration);
   }
 
-  /// "Desativar neste aparelho": revokes this browser's device and unsubscribes the browser.
+  /// "Desativar neste aparelho": revokes this browser's device. The browser is unsubscribed only
+  /// when this was the only registration known; otherwise the subscription stays (it is shared).
   Future<void> disable() async {
     if (_status != NotificationStatus.active) return;
     _problem = null;
@@ -259,7 +259,8 @@ class NotificationsController extends ChangeNotifier {
         return _fail(NotificationProblem.disableFailed);
       }
     }
-    await push.unsubscribe();
+    final onlyRegistration = !_devices.any((device) => device.uuid != uuid);
+    if (onlyRegistration) await push.unsubscribe();
     _currentDeviceUuid = null;
     _status = NotificationStatus.off;
     await _loadDevices();
@@ -339,5 +340,58 @@ DeviceRegistration? registrationFrom(
     );
   } on FormatException {
     return null;
+  }
+}
+
+/// Keeps this browser's registration in step with the signed-in user on a shared browser: a silent
+/// refresh at app start (a new user on the same browser takes the endpoint over at once) and the
+/// revoke of this browser's device at sign-out. It never asks permission and never unsubscribes.
+class BrowserDeviceSync {
+  BrowserDeviceSync({required this.api, PushPlatform? push, this.locale = 'pt'})
+    : push = push ?? const BrowserPushPlatform();
+
+  final NotificationsApi api;
+  final PushPlatform push;
+
+  /// UI language or browser tag, mapped by [pushLocaleFor].
+  final String locale;
+
+  String? _deviceUuid;
+
+  /// The device uuid last answered by the API for this browser's subscription.
+  String? get deviceUuid => _deviceUuid;
+
+  Future<String?> _register() async {
+    if (push.permission() != 'granted') return null;
+    final subscription = await push.current();
+    if (subscription == null) return null;
+    final registration = registrationFrom(
+      subscription,
+      userAgent: push.userAgent(),
+      locale: pushLocaleFor(locale),
+    );
+    if (registration == null) return null;
+    return _deviceUuid = await api.registerDevice(registration);
+  }
+
+  /// Registers the current subscription again when permission is granted; errors are ignored.
+  Future<void> refresh() async {
+    try {
+      await _register();
+    } on ApiException {
+      // Silent: the notifications page shows the state and the problem.
+    }
+  }
+
+  /// Revokes this browser's device of the current user (the one of the current subscription).
+  /// Never throws: leaving must not wait on it. The browser subscription is kept.
+  Future<void> revokeForSignOut() async {
+    try {
+      if (push.permission() != 'granted' || await push.current() == null) return;
+      final uuid = _deviceUuid ?? await _register();
+      if (uuid != null) await api.revokeDevice(uuid);
+    } on ApiException {
+      // Already gone, revoked by an administrator or offline: sign-out goes on.
+    }
   }
 }
