@@ -31,6 +31,8 @@ enum InboxNotice {
   snoozed,
   priorityChanged,
   transferred,
+  accepted,
+  offerNotYours,
 }
 
 class InboxEvent {
@@ -456,6 +458,15 @@ class InboxController extends ChangeNotifier {
         clientMessageId: draft.clientMessageId,
       );
       if (identical(_pending, draft)) _pending = null;
+      // A reply by the assignee accepts an offer (the server clears it).
+      final open = _selected;
+      if (!note &&
+          open != null &&
+          open.uuid == conversation.uuid &&
+          open.offerExpiresAt != null &&
+          open.assignedUserUuid == me.uuid) {
+        _selected = open.copyWith(clearOffer: true);
+      }
       await Future.wait([loadThread(silent: true), loadList(silent: true)]);
       return true;
     } on ApiException catch (error) {
@@ -483,6 +494,33 @@ class InboxController extends ChangeNotifier {
     'AssignedUserUsrUUID': me.uuid,
     'CnvState': 'open',
   }, InboxNotice.taken);
+
+  /// Accepts an offered conversation (`POST /conversations/:uuid/accept`); a reply does it too.
+  Future<bool> accept(ConversationItem conversation) async {
+    try {
+      final updated = await api.accept(conversation.uuid);
+      if (updated != null) {
+        _noteAssignee(updated, quiet: true);
+        if (_selected?.uuid == conversation.uuid) _selected = updated;
+      }
+      _emit(InboxNotice.accepted);
+      notifyListeners();
+      await Future.wait([
+        loadList(silent: true),
+        if (updated == null) refreshSelected(),
+      ]);
+      return true;
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) return false;
+      if (error.isConflict) {
+        _emit(InboxNotice.offerNotYours);
+        await reloadOpen();
+      } else {
+        _emit(InboxNotice.actionFailed);
+      }
+      return false;
+    }
+  }
 
   Future<bool> resolve() =>
       _update({'CnvState': 'resolved'}, InboxNotice.closed);

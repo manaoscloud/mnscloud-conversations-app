@@ -8,6 +8,7 @@ import 'action_dialogs.dart';
 import 'composer.dart';
 import 'inbox_controller.dart';
 import 'models.dart';
+import 'presence_widgets.dart';
 import 'presentation.dart';
 
 /// Middle pane: conversation header, actions, messages (newest at the bottom) and composer.
@@ -162,6 +163,18 @@ class _ThreadHeader extends StatelessWidget {
                 ),
             ],
           ),
+          if (conversation.offerExpiresAt != null && mine)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: OfferBanner(
+                  key: const Key('threadOffer'),
+                  conversation: conversation,
+                  controller: controller,
+                ),
+              ),
+            ),
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,

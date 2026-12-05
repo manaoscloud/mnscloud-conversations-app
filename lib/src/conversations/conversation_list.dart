@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import 'conversations_api.dart';
 import 'inbox_controller.dart';
 import 'models.dart';
+import 'presence_widgets.dart';
 import 'presentation.dart';
 
 /// Left pane: tabs (Minhas, Fila, Todas), search, account filter and the conversation list.
@@ -236,6 +237,7 @@ class _ListBody extends StatelessWidget {
           final item = items[index];
           return ConversationTile(
             conversation: item,
+            controller: controller,
             selected: controller.selected?.uuid == item.uuid,
             onTap: () {
               unawaited(controller.select(item));
@@ -255,8 +257,11 @@ class ConversationTile extends StatelessWidget {
     required this.conversation,
     required this.selected,
     required this.onTap,
+    this.controller,
   });
 
+  /// Needed for the offer countdown and its "Aceitar" button.
+  final InboxController? controller;
   final ConversationItem conversation;
   final bool selected;
   final VoidCallback onTap;
@@ -335,6 +340,15 @@ class ConversationTile extends StatelessWidget {
                         ],
                       ],
                     ),
+                    if (controller != null &&
+                        conversation.offerExpiresAt != null &&
+                        conversation.assignedUserUuid == controller!.me.uuid) ...[
+                      const SizedBox(height: 4),
+                      OfferBanner(
+                        conversation: conversation,
+                        controller: controller!,
+                      ),
+                    ],
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 8,

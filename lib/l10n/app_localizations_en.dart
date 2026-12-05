@@ -494,4 +494,88 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get notifProblemDeviceLimit =>
       'Device limit reached. Remove a device from the list and try again.';
+
+  @override
+  String get presenceTitle => 'Status and preferences';
+
+  @override
+  String get presenceStatusSection => 'Your status';
+
+  @override
+  String get presenceAvailable => 'Available';
+
+  @override
+  String get presenceBusy => 'Busy';
+
+  @override
+  String get presenceAway => 'Away';
+
+  @override
+  String get presenceOffline => 'Offline';
+
+  @override
+  String presenceStatusChip(String status) {
+    return 'Status: $status';
+  }
+
+  @override
+  String get mobileDuty => 'Mobile duty';
+
+  @override
+  String get mobileDutyHelp =>
+      'Keep receiving new conversations while the app is closed. Without it you only receive them while this screen is open.';
+
+  @override
+  String get capacityLabel => 'Capacity';
+
+  @override
+  String capacityHelp(int open) {
+    return 'Most open conversations you take at once ($open open now).';
+  }
+
+  @override
+  String get capacityDecrease => 'Decrease capacity';
+
+  @override
+  String get capacityIncrease => 'Increase capacity';
+
+  @override
+  String get shiftEnds => 'Shift ends at';
+
+  @override
+  String get shiftEndsHelp => 'After this time your status becomes Away.';
+
+  @override
+  String get shiftNone => 'No end time';
+
+  @override
+  String get shiftPick => 'Set time';
+
+  @override
+  String get shiftClear => 'Clear';
+
+  @override
+  String get presenceLoadFailed => 'Could not load your status.';
+
+  @override
+  String get presenceSaveFailed => 'Could not save your status. Try again.';
+
+  @override
+  String offerWaiting(String time) {
+    return 'Waiting for acceptance · $time';
+  }
+
+  @override
+  String get offerAccept => 'Accept';
+
+  @override
+  String get toastAccepted => 'Conversation accepted.';
+
+  @override
+  String get toastOfferNotYours => 'This offer is no longer yours.';
+
+  @override
+  String presenceDotLabel(String status) {
+    return 'Presence: $status';
+  }
 }

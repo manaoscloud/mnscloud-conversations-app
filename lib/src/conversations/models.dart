@@ -220,7 +220,7 @@ class ConversationItem {
     );
   }
 
-  ConversationItem copyWith({int? unreadCount}) => ConversationItem(
+  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) => ConversationItem(
     uuid: uuid,
     channelName: channelName,
     channelKind: channelKind,
@@ -249,7 +249,7 @@ class ConversationItem {
     crmContactName: crmContactName,
     crmLeadUuid: crmLeadUuid,
     crmLeadName: crmLeadName,
-    offerExpiresAt: offerExpiresAt,
+    offerExpiresAt: clearOffer ? null : offerExpiresAt,
     assigneePresence: assigneePresence,
   );
 }

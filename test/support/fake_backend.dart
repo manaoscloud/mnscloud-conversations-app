@@ -98,6 +98,7 @@ Map<String, Object?> conversationJson(
   String? customerName,
   String? accountUuid,
   String priority = 'normal',
+  String? offerExpiresAt,
 }) => {
   'CnvUUID': uuid,
   'ChannelName': 'Canal $kind',
@@ -117,6 +118,26 @@ Map<String, Object?> conversationJson(
   'RegCustomerRcuUUID': customerUuid,
   'CustomerName': customerName,
   'ConversationAccountCvaUUID': accountUuid,
+  'OfferExpiresAt': offerExpiresAt,
+};
+
+/// `item` of the presence routes.
+Map<String, Object?> presenceJson({
+  String status = 'available',
+  bool mobileDuty = false,
+  int capacity = 5,
+  String? shiftEndsAt,
+  int openAssigned = 1,
+  bool eligible = true,
+}) => {
+  'AgentUserUUID': 'user-1',
+  'CvpStatus': status,
+  'CvpMobileDuty': mobileDuty,
+  'CvpCapacity': capacity,
+  'CvpShiftEndsAt': shiftEndsAt,
+  'CvpLastHeartbeatAt': null,
+  'OpenAssigned': openAssigned,
+  'Eligible': eligible,
 };
 
 Map<String, Object?> messageJson(

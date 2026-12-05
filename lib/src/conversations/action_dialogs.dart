@@ -6,6 +6,7 @@ import '../../l10n/app_localizations.dart';
 import 'conversations_api.dart';
 import 'inbox_controller.dart';
 import 'models.dart';
+import 'presence_widgets.dart';
 
 /// Moments offered by "Snooze": in 1 h, in 3 h, tomorrow 08:00 and next Monday 08:00.
 ({DateTime inOneHour, DateTime inThreeHours, DateTime tomorrow, DateTime nextWeek})
@@ -33,7 +34,10 @@ Future<void> transferConversation(
 ) async {
   final target = await showDialog<Assignee>(
     context: context,
-    builder: (_) => TransferDialog(api: controller.api),
+    builder: (_) => TransferDialog(
+      api: controller.api,
+      accountUuid: controller.selected?.accountUuid,
+    ),
   );
   if (target != null) await controller.transfer(target);
 }
@@ -117,9 +121,12 @@ class SnoozeDialog extends StatelessWidget {
 }
 
 class TransferDialog extends StatefulWidget {
-  const TransferDialog({super.key, required this.api});
+  const TransferDialog({super.key, required this.api, this.accountUuid});
 
   final ConversationsApi api;
+
+  /// Account of the conversation: presence of the members who can reach it.
+  final String? accountUuid;
 
   @override
   State<TransferDialog> createState() => _TransferDialogState();
@@ -130,6 +137,7 @@ class _TransferDialogState extends State<TransferDialog> {
   Timer? _debounce;
   List<Assignee> _members = const [];
   List<Assignee> _teams = const [];
+  Map<String, PresenceStatus> _presence = const {};
   bool _loading = true;
   int _request = 0;
 
@@ -137,6 +145,17 @@ class _TransferDialogState extends State<TransferDialog> {
   void initState() {
     super.initState();
     unawaited(_load());
+    unawaited(_loadPresence());
+  }
+
+  Future<void> _loadPresence() async {
+    try {
+      final team = await widget.api.teamPresence(accountUuid: widget.accountUuid);
+      if (!mounted) return;
+      setState(() => _presence = {for (final t in team) t.uuid: t.status});
+    } on Object {
+      // Without presence the list simply shows no dots.
+    }
   }
 
   @override
@@ -187,6 +206,12 @@ class _TransferDialogState extends State<TransferDialog> {
             key: Key('assignee-${item.uuid}'),
             leading: Icon(icon),
             title: Text(item.name),
+            trailing: !item.isTeam && _presence.containsKey(item.uuid)
+                ? PresenceDot(
+                    key: Key('presence-${item.uuid}'),
+                    status: _presence[item.uuid]!,
+                  )
+                : null,
             onTap: () => Navigator.of(context).pop(item),
           ),
       ],

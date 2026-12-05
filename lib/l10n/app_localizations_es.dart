@@ -501,4 +501,89 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get notifProblemDeviceLimit =>
       'Límite de dispositivos alcanzado. Quite un dispositivo de la lista e inténtelo de nuevo.';
+
+  @override
+  String get presenceTitle => 'Estado y preferencias';
+
+  @override
+  String get presenceStatusSection => 'Tu estado';
+
+  @override
+  String get presenceAvailable => 'Disponible';
+
+  @override
+  String get presenceBusy => 'Ocupado';
+
+  @override
+  String get presenceAway => 'Ausente';
+
+  @override
+  String get presenceOffline => 'Sin conexión';
+
+  @override
+  String presenceStatusChip(String status) {
+    return 'Estado: $status';
+  }
+
+  @override
+  String get mobileDuty => 'Guardia en el celular';
+
+  @override
+  String get mobileDutyHelp =>
+      'Sigue recibiendo conversaciones nuevas con la app cerrada. Sin esto solo las recibes mientras esta pantalla está abierta.';
+
+  @override
+  String get capacityLabel => 'Capacidad';
+
+  @override
+  String capacityHelp(int open) {
+    return 'Máximo de conversaciones abiertas a la vez ($open abiertas ahora).';
+  }
+
+  @override
+  String get capacityDecrease => 'Disminuir capacidad';
+
+  @override
+  String get capacityIncrease => 'Aumentar capacidad';
+
+  @override
+  String get shiftEnds => 'Fin del turno';
+
+  @override
+  String get shiftEndsHelp => 'Después de esa hora tu estado pasa a Ausente.';
+
+  @override
+  String get shiftNone => 'Sin hora de término';
+
+  @override
+  String get shiftPick => 'Definir hora';
+
+  @override
+  String get shiftClear => 'Quitar';
+
+  @override
+  String get presenceLoadFailed => 'No se pudo cargar tu estado.';
+
+  @override
+  String get presenceSaveFailed =>
+      'No se pudo guardar tu estado. Inténtalo de nuevo.';
+
+  @override
+  String offerWaiting(String time) {
+    return 'Esperando aceptación · $time';
+  }
+
+  @override
+  String get offerAccept => 'Aceptar';
+
+  @override
+  String get toastAccepted => 'Conversación aceptada.';
+
+  @override
+  String get toastOfferNotYours => 'Esta oferta ya no es tuya.';
+
+  @override
+  String presenceDotLabel(String status) {
+    return 'Presencia: $status';
+  }
 }
