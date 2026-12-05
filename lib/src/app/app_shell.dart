@@ -8,6 +8,8 @@ import '../brand/brand.dart';
 import '../conversations/conversations_api.dart';
 import '../conversations/inbox_controller.dart';
 import '../conversations/inbox_page.dart';
+import '../conversations/presence_controller.dart';
+import '../conversations/presence_widgets.dart';
 import '../core/browser.dart' as browser;
 import '../embed/embed_bridge.dart';
 import '../embed/embed_scope.dart';
@@ -129,6 +131,8 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   late InboxController _inbox;
+  late PresenceController _presence;
+  void Function()? _stopVisibility;
   late String _environmentUuid;
   int _badge = -1;
   EmbedBridge? _bridge;
@@ -149,11 +153,23 @@ class _AppShellState extends State<AppShell> {
     realtime: widget.realtime,
   );
 
+  PresenceController _createPresence() {
+    final controller = PresenceController(api: ConversationsApi(_session.api));
+    // Tests that do not need presence (realtime off) still load it once; the heartbeat only
+    // fires every 60 s.
+    unawaited(controller.start());
+    return controller;
+  }
+
   @override
   void initState() {
     super.initState();
     _environmentUuid = _session.environment!.uuid;
     _inbox = _createInbox();
+    _presence = _createPresence();
+    _stopVisibility = browser.listenVisibility(
+      (visible) => _presence.visibilityChanged(visible),
+    );
     _inbox.addListener(_syncBadge);
     _session.addListener(_onSession);
     _deviceSync = BrowserDeviceSync(
@@ -200,6 +216,8 @@ class _AppShellState extends State<AppShell> {
     _session.removeListener(_onSession);
     _inbox.removeListener(_syncBadge);
     _inbox.dispose();
+    _stopVisibility?.call();
+    _presence.dispose();
     browser.setAppBadge(0);
     super.dispose();
   }
@@ -270,12 +288,24 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  void _openPresence() {
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => PresenceScreen(controller: _presence),
+        ),
+      ),
+    );
+  }
+
   void _onSession() {
     final environment = _session.environment;
     if (environment == null || environment.uuid == _environmentUuid) return;
     final previous = _inbox;
+    final previousPresence = _presence;
     previous.removeListener(_syncBadge);
     setState(() {
+      _presence = _createPresence();
       _environmentUuid = environment.uuid;
       _badge = -1;
       _inbox = _createInbox();
@@ -286,7 +316,10 @@ class _AppShellState extends State<AppShell> {
     _pendingLink = null;
     if (link != null) unawaited(_inbox.openByUuid(link.conversationUuid));
     // The old page is gone after this frame: only then is its controller released.
-    WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      previous.dispose();
+      previousPresence.dispose();
+    });
   }
 
   /// The unread summary is the app badge (`navigator.setAppBadge` where the browser has it).
@@ -317,6 +350,11 @@ class _AppShellState extends State<AppShell> {
           titleSpacing: 12,
           title: _Title(session: _session, compact: bridge != null),
           actions: [
+            PresenceChip(
+              key: ValueKey('presence-$_environmentUuid'),
+              controller: _presence,
+              onTap: _openPresence,
+            ),
             ListenableBuilder(
               listenable: _inbox,
               builder: (context, _) => _UnreadSummary(controller: _inbox),
@@ -330,6 +368,7 @@ class _AppShellState extends State<AppShell> {
             if (bridge == null) const InstallAppButton(),
             _AccountMenu(
               session: _session,
+              presence: _presence,
               onAlerts: _openAlerts,
               onSignOut: _signOut,
             ),
@@ -460,11 +499,13 @@ class _EnvironmentMenu extends StatelessWidget {
 class _AccountMenu extends StatelessWidget {
   const _AccountMenu({
     required this.session,
+    required this.presence,
     required this.onAlerts,
     required this.onSignOut,
   });
 
   final SessionController session;
+  final PresenceController presence;
   final VoidCallback onAlerts;
   final Future<void> Function() onSignOut;
 
@@ -519,15 +560,18 @@ class _AccountMenu extends StatelessWidget {
           ),
         ),
       ],
-      // Presence arrives in a later phase: only a quiet, non-interactive dot for now.
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-        child: Badge(
-          smallSize: 10,
-          backgroundColor: Colors.grey,
-          child: CircleAvatar(
-            radius: 16,
-            child: Text(user.initials, style: const TextStyle(fontSize: 12)),
+      child: ListenableBuilder(
+        listenable: presence,
+        builder: (context, _) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          child: Badge(
+            key: const Key('accountPresenceDot'),
+            smallSize: 10,
+            backgroundColor: presenceColor(presence.status),
+            child: CircleAvatar(
+              radius: 16,
+              child: Text(user.initials, style: const TextStyle(fontSize: 12)),
+            ),
           ),
         ),
       ),

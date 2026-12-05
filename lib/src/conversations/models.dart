@@ -108,6 +108,8 @@ class ConversationItem {
     this.crmContactName,
     this.crmLeadUuid,
     this.crmLeadName,
+    this.offerExpiresAt,
+    this.assigneePresence,
   });
 
   final String uuid;
@@ -142,6 +144,12 @@ class ConversationItem {
   final String? crmContactName;
   final String? crmLeadUuid;
   final String? crmLeadName;
+
+  /// `OfferExpiresAt`: the automatic assignment waits for the assignee to accept until then.
+  final DateTime? offerExpiresAt;
+
+  /// `AssigneePresence`: `CvpStatus` of the assignee (available, busy, away, offline) or null.
+  final String? assigneePresence;
 
   ChannelGroup get channel => channelGroupOf(channelKind);
 
@@ -207,10 +215,12 @@ class ConversationItem {
       crmContactName: _text(json, 'CrmContactName'),
       crmLeadUuid: _text(json, 'CrmLeadCleUUID'),
       crmLeadName: _text(json, 'CrmLeadName'),
+      offerExpiresAt: _time(json, 'OfferExpiresAt'),
+      assigneePresence: _text(json, 'AssigneePresence'),
     );
   }
 
-  ConversationItem copyWith({int? unreadCount}) => ConversationItem(
+  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) => ConversationItem(
     uuid: uuid,
     channelName: channelName,
     channelKind: channelKind,
@@ -239,6 +249,8 @@ class ConversationItem {
     crmContactName: crmContactName,
     crmLeadUuid: crmLeadUuid,
     crmLeadName: crmLeadName,
+    offerExpiresAt: clearOffer ? null : offerExpiresAt,
+    assigneePresence: assigneePresence,
   );
 }
 
@@ -361,6 +373,90 @@ class QuickReply {
 }
 
 /// A member or a support team a conversation can be transferred to.
+/// Presence status of an attendant (`CvpStatus`).
+enum PresenceStatus { available, busy, away, offline }
+
+PresenceStatus parsePresenceStatus(String? value) => switch (value) {
+  'available' => PresenceStatus.available,
+  'busy' => PresenceStatus.busy,
+  'away' => PresenceStatus.away,
+  _ => PresenceStatus.offline,
+};
+
+/// `item` of `GET/PUT /conversations/presence` (and the heartbeat): the caller's presence.
+class AgentPresence {
+  const AgentPresence({
+    this.status = PresenceStatus.offline,
+    this.mobileDuty = false,
+    this.capacity = 5,
+    this.shiftEndsAt,
+    this.lastHeartbeatAt,
+    this.openAssigned = 0,
+    this.eligible = false,
+  });
+
+  final PresenceStatus status;
+  final bool mobileDuty;
+  final int capacity;
+  final DateTime? shiftEndsAt;
+  final DateTime? lastHeartbeatAt;
+  final int openAssigned;
+  final bool eligible;
+
+  static AgentPresence fromJson(dynamic json) {
+    if (json is! Map) return const AgentPresence();
+    final duty = json['CvpMobileDuty'];
+    final eligible = json['Eligible'];
+    return AgentPresence(
+      status: parsePresenceStatus(_text(json, 'CvpStatus')),
+      mobileDuty: duty == true || duty == 1 || duty == '1',
+      capacity: (_int(json, 'CvpCapacity') ?? 5).clamp(1, 50),
+      shiftEndsAt: _time(json, 'CvpShiftEndsAt'),
+      lastHeartbeatAt: _time(json, 'CvpLastHeartbeatAt'),
+      openAssigned: _int(json, 'OpenAssigned') ?? 0,
+      eligible: eligible == true || eligible == 1 || eligible == '1',
+    );
+  }
+}
+
+/// One attendant of `GET /conversations/presence/team`.
+class TeamPresence {
+  const TeamPresence({
+    required this.uuid,
+    required this.name,
+    required this.status,
+    this.mobileDuty = false,
+    this.capacity = 5,
+    this.openAssigned = 0,
+    this.eligible = false,
+  });
+
+  final String uuid;
+  final String name;
+  final PresenceStatus status;
+  final bool mobileDuty;
+  final int capacity;
+  final int openAssigned;
+  final bool eligible;
+
+  static TeamPresence? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final uuid = _text(json, 'AgentUserUUID');
+    if (uuid == null) return null;
+    final duty = json['CvpMobileDuty'];
+    final eligible = json['Eligible'];
+    return TeamPresence(
+      uuid: uuid,
+      name: _text(json, 'Name') ?? uuid,
+      status: parsePresenceStatus(_text(json, 'CvpStatus')),
+      mobileDuty: duty == true || duty == 1 || duty == '1',
+      capacity: _int(json, 'CvpCapacity') ?? 5,
+      openAssigned: _int(json, 'OpenAssigned') ?? 0,
+      eligible: eligible == true || eligible == 1 || eligible == '1',
+    );
+  }
+}
+
 class Assignee {
   const Assignee({required this.uuid, required this.name, this.isTeam = false});
 

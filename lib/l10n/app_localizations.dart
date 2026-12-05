@@ -1017,6 +1017,162 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Device limit reached. Remove a device from the list and try again.'**
   String get notifProblemDeviceLimit;
+
+  /// No description provided for @presenceTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Status and preferences'**
+  String get presenceTitle;
+
+  /// No description provided for @presenceStatusSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Your status'**
+  String get presenceStatusSection;
+
+  /// No description provided for @presenceAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Available'**
+  String get presenceAvailable;
+
+  /// No description provided for @presenceBusy.
+  ///
+  /// In en, this message translates to:
+  /// **'Busy'**
+  String get presenceBusy;
+
+  /// No description provided for @presenceAway.
+  ///
+  /// In en, this message translates to:
+  /// **'Away'**
+  String get presenceAway;
+
+  /// No description provided for @presenceOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get presenceOffline;
+
+  /// No description provided for @presenceStatusChip.
+  ///
+  /// In en, this message translates to:
+  /// **'Status: {status}'**
+  String presenceStatusChip(String status);
+
+  /// No description provided for @mobileDuty.
+  ///
+  /// In en, this message translates to:
+  /// **'Mobile duty'**
+  String get mobileDuty;
+
+  /// No description provided for @mobileDutyHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep receiving new conversations while the app is closed. Without it you only receive them while this screen is open.'**
+  String get mobileDutyHelp;
+
+  /// No description provided for @capacityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Capacity'**
+  String get capacityLabel;
+
+  /// No description provided for @capacityHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Most open conversations you take at once ({open} open now).'**
+  String capacityHelp(int open);
+
+  /// No description provided for @capacityDecrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease capacity'**
+  String get capacityDecrease;
+
+  /// No description provided for @capacityIncrease.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase capacity'**
+  String get capacityIncrease;
+
+  /// No description provided for @shiftEnds.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift ends at'**
+  String get shiftEnds;
+
+  /// No description provided for @shiftEndsHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'After this time your status becomes Away.'**
+  String get shiftEndsHelp;
+
+  /// No description provided for @shiftNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No end time'**
+  String get shiftNone;
+
+  /// No description provided for @shiftPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Set time'**
+  String get shiftPick;
+
+  /// No description provided for @shiftClear.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear'**
+  String get shiftClear;
+
+  /// No description provided for @presenceLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load your status.'**
+  String get presenceLoadFailed;
+
+  /// No description provided for @presenceSaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save your status. Try again.'**
+  String get presenceSaveFailed;
+
+  /// No description provided for @offerWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Waiting for acceptance · {time}'**
+  String offerWaiting(String time);
+
+  /// No description provided for @offerAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get offerAccept;
+
+  /// No description provided for @offerExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Offer expired'**
+  String get offerExpired;
+
+  /// No description provided for @toastAccepted.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation accepted.'**
+  String get toastAccepted;
+
+  /// No description provided for @toastOfferNotYours.
+  ///
+  /// In en, this message translates to:
+  /// **'This offer is no longer yours.'**
+  String get toastOfferNotYours;
+
+  /// No description provided for @presenceDotLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Presence: {status}'**
+  String presenceDotLabel(String status);
 }
 
 class _AppLocalizationsDelegate
