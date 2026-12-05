@@ -33,7 +33,7 @@ class DeepLink {
     final environment = environmentUuid;
     final query = <String, String>{
       'conversation': conversationUuid,
-      if (environment != null) 'environment': environment,
+      'environment': ?environment,
     };
     return Uri(path: clientPath, queryParameters: query).toString();
   }

@@ -395,13 +395,16 @@ class AppLocalizationsEn extends AppLocalizations {
   String get alertsTitle => 'Alerts';
 
   @override
-  String get notifStatusUnsupported => 'This browser does not support push notifications.';
+  String get notifStatusUnsupported =>
+      'This browser does not support push notifications.';
 
   @override
-  String get notifStatusNeedsInstall => 'On iPhone and iPad, notifications only work with the app installed on the Home Screen. Tap Share and “Add to Home Screen”, open the app from there and come back to this screen.';
+  String get notifStatusNeedsInstall =>
+      'On iPhone and iPad, notifications only work with the app installed on the Home Screen. Tap Share and “Add to Home Screen”, open the app from there and come back to this screen.';
 
   @override
-  String get notifStatusDenied => 'Notifications are blocked in this browser. To turn them on, open the site settings (padlock next to the address), allow Notifications and reload the page.';
+  String get notifStatusDenied =>
+      'Notifications are blocked in this browser. To turn them on, open the site settings (padlock next to the address), allow Notifications and reload the page.';
 
   @override
   String get notifStatusOff => 'Notifications are off on this device.';
@@ -469,7 +472,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifProblemLoad => 'Could not load notifications.';
 
   @override
-  String get notifProblemEnable => 'Could not turn on notifications. Try again.';
+  String get notifProblemEnable =>
+      'Could not turn on notifications. Try again.';
 
   @override
   String get notifProblemDisable => 'Could not turn off notifications.';

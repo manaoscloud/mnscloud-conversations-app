@@ -397,16 +397,20 @@ class AppLocalizationsPt extends AppLocalizations {
   String get alertsTitle => 'Alertas';
 
   @override
-  String get notifStatusUnsupported => 'Este navegador não oferece notificações push.';
+  String get notifStatusUnsupported =>
+      'Este navegador não oferece notificações push.';
 
   @override
-  String get notifStatusNeedsInstall => 'No iPhone e no iPad, as notificações só funcionam com o app instalado na Tela de Início. Toque em Compartilhar e em “Adicionar à Tela de Início”, abra o app por lá e volte a esta tela.';
+  String get notifStatusNeedsInstall =>
+      'No iPhone e no iPad, as notificações só funcionam com o app instalado na Tela de Início. Toque em Compartilhar e em “Adicionar à Tela de Início”, abra o app por lá e volte a esta tela.';
 
   @override
-  String get notifStatusDenied => 'As notificações estão bloqueadas neste navegador. Para ativar, abra as configurações do site (cadeado ao lado do endereço), permita Notificações e recarregue a página.';
+  String get notifStatusDenied =>
+      'As notificações estão bloqueadas neste navegador. Para ativar, abra as configurações do site (cadeado ao lado do endereço), permita Notificações e recarregue a página.';
 
   @override
-  String get notifStatusOff => 'As notificações estão desativadas neste aparelho.';
+  String get notifStatusOff =>
+      'As notificações estão desativadas neste aparelho.';
 
   @override
   String get notifStatusEnabling => 'Ativando…';
@@ -456,7 +460,8 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifPrefTransfers => 'Transferências para mim';
 
   @override
-  String get notifPrefTeamQueue => 'Fila do time (conversas novas sem responsável)';
+  String get notifPrefTeamQueue =>
+      'Fila do time (conversas novas sem responsável)';
 
   @override
   String get notifQuietHours => 'Horário silencioso';
@@ -471,14 +476,17 @@ class AppLocalizationsPt extends AppLocalizations {
   String get notifProblemLoad => 'Não foi possível carregar as notificações.';
 
   @override
-  String get notifProblemEnable => 'Não foi possível ativar as notificações. Tente novamente.';
+  String get notifProblemEnable =>
+      'Não foi possível ativar as notificações. Tente novamente.';
 
   @override
-  String get notifProblemDisable => 'Não foi possível desativar as notificações.';
+  String get notifProblemDisable =>
+      'Não foi possível desativar as notificações.';
 
   @override
   String get notifProblemRevoke => 'Não foi possível remover o aparelho.';
 
   @override
-  String get notifProblemPreferences => 'Não foi possível salvar as preferências.';
+  String get notifProblemPreferences =>
+      'Não foi possível salvar as preferências.';
 }

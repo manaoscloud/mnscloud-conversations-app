@@ -465,7 +465,7 @@ class _AccountMenu extends StatelessWidget {
             children: [
               const Icon(Icons.notifications_outlined, size: 18),
               const SizedBox(width: 8),
-              Text(l.alertsMenu),
+              Flexible(child: Text(l.alertsMenu, overflow: TextOverflow.ellipsis)),
             ],
           ),
         ),
@@ -482,7 +482,7 @@ class _AccountMenu extends StatelessWidget {
             children: [
               const Icon(Icons.logout, size: 18),
               const SizedBox(width: 8),
-              Text(l.signOut),
+              Flexible(child: Text(l.signOut, overflow: TextOverflow.ellipsis)),
             ],
           ),
         ),
