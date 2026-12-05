@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../embed/embed_scope.dart';
 import 'action_dialogs.dart';
 import 'composer.dart';
 import 'inbox_controller.dart';
@@ -86,6 +87,13 @@ class _ThreadHeader extends StatelessWidget {
     final mine = conversation.assignedUserUuid == controller.me.uuid;
     final resolved = conversation.resolved;
     final color = channelColor(conversation.channel, scheme);
+    // Click-to-call goes through the App's phone dock: only when embedded and the contact has one.
+    final bridge = EmbedScope.of(context);
+    final contactPhone = conversation.contactPhone?.trim();
+    final phone =
+        bridge != null && contactPhone != null && contactPhone.isNotEmpty
+        ? contactPhone
+        : null;
     final subtitle = [
       conversation.channelName ?? channelLabel(l, conversation.channel),
       stateLabel(l, conversation.state),
@@ -138,6 +146,13 @@ class _ThreadHeader extends StatelessWidget {
                   ],
                 ),
               ),
+              if (phone != null)
+                IconButton(
+                  key: const Key('callContact'),
+                  tooltip: l.callContact,
+                  icon: const Icon(Icons.phone_outlined),
+                  onPressed: () => bridge?.sendCall(phone),
+                ),
               if (onShowContact != null)
                 IconButton(
                   key: const Key('showContact'),

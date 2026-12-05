@@ -38,10 +38,17 @@ class _ComposerState extends State<Composer> {
     _conversationUuid = widget.controller.selected?.uuid;
     _text.addListener(_onTextChanged);
     widget.controller.addListener(_onControllerChanged);
+    // The App's `focus` command.
+    _focusRequests = widget.controller.focusRequests.listen(
+      (_) => _focus.requestFocus(),
+    );
   }
+
+  StreamSubscription<void>? _focusRequests;
 
   @override
   void dispose() {
+    unawaited(_focusRequests?.cancel());
     widget.controller.removeListener(_onControllerChanged);
     _text.removeListener(_onTextChanged);
     composerActive.value = false;

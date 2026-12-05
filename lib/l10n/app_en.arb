@@ -127,6 +127,8 @@
   "contactCrmContact": "CRM contact",
   "contactCrmLead": "CRM lead",
   "contactNoLinks": "Not linked to a customer or CRM record.",
+  "callContact": "Call contact",
+  "minimizePanel": "Minimize",
   "openInApp": "Open in App",
   "unreadSummaryTooltip": "Unread mine: {mine} · Waiting in queue: {queue}",
   "@unreadSummaryTooltip": {

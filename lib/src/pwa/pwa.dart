@@ -2,8 +2,12 @@
 // test builds report [PwaInstallState.unavailable] and reload is a no-op.
 export 'pwa_stub.dart' if (dart.library.js_interop) 'pwa_web.dart';
 
-/// Embedded in the MNSCloud App (`?embed=app`): install prompts are hidden.
-bool isEmbedded([Uri? uri]) => (uri ?? Uri.base).queryParameters['embed'] == 'app';
+/// Embedded in the MNSCloud App (`?embed=app` dock or `?embed=popout` window): install prompts are
+/// hidden.
+bool isEmbedded([Uri? uri]) {
+  final value = (uri ?? Uri.base).queryParameters['embed'];
+  return value == 'app' || value == 'popout';
+}
 
 /// installed | available (browser prompt ready) | ios (Add to Home Screen steps) | unavailable.
 enum PwaInstallState { installed, available, ios, unavailable }

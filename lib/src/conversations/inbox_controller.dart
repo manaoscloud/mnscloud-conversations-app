@@ -77,6 +77,21 @@ class InboxController extends ChangeNotifier {
 
   Stream<InboxEvent> get events => _events.stream;
 
+  final StreamController<void> _focusRequests =
+      StreamController<void>.broadcast();
+  final StreamController<String> _assignments =
+      StreamController<String>.broadcast();
+
+  /// The App asked to focus the composer of the open conversation (or the search field).
+  Stream<void> get focusRequests => _focusRequests.stream;
+
+  /// A conversation was newly assigned to the current user (seen through the change feed).
+  Stream<String> get assignments => _assignments.stream;
+
+  /// Assignee of every conversation seen (uuid to user uuid) and the ones already announced.
+  final Map<String, String?> _assignee = <String, String?>{};
+  final Set<String> _announced = <String>{};
+
   // List side.
   InboxTab _tab = InboxTab.mine;
   String _search = '';
@@ -108,6 +123,9 @@ class InboxController extends ChangeNotifier {
   bool get loadingList => _loadingList;
   bool get listFailed => _listFailed;
   UnreadSummary get unread => _unread;
+
+  /// The unread summary was fetched at least once (before that [unread] is all zeros).
+  bool unreadLoaded = false;
   List<QuickReply> get quickReplies => _quickReplies;
   ConversationItem? get selected => _selected;
   List<MessageItem> get messages => _messages;
@@ -183,6 +201,9 @@ class InboxController extends ChangeNotifier {
       // Only the newest request may replace the list.
       if (request != _listRequest) return;
       _conversations = items;
+      for (final item in items) {
+        _noteAssignee(item);
+      }
       final open = _selected;
       if (open != null) {
         for (final item in items) {
@@ -202,6 +223,17 @@ class InboxController extends ChangeNotifier {
         _loadingList = false;
         notifyListeners();
       }
+    }
+  }
+
+  /// Remembers who owns [item]. With [quiet] (an action of this user, a conversation opened by
+  /// the App) a conversation that is mine is never announced as newly assigned.
+  void _noteAssignee(ConversationItem item, {bool quiet = false}) {
+    _assignee[item.uuid] = item.assignedUserUuid;
+    if (item.assignedUserUuid != me.uuid) {
+      _announced.remove(item.uuid);
+    } else if (quiet) {
+      _announced.add(item.uuid);
     }
   }
 
@@ -226,6 +258,7 @@ class InboxController extends ChangeNotifier {
   Future<void> refreshUnread() async {
     try {
       _unread = await api.unreadSummary();
+      unreadLoaded = true;
       notifyListeners();
     } on ApiException {
       // Keep the last counters.
@@ -247,6 +280,38 @@ class InboxController extends ChangeNotifier {
     if (_selected?.uuid == conversation.uuid && conversation.unreadCount > 0) {
       await markRead(conversation.uuid);
     }
+  }
+
+  /// Opens a conversation by uuid (App command `open-conversation`): the tab that contains it is
+  /// chosen from the conversation itself (mine, queue or all), then it is selected.
+  Future<void> openByUuid(String uuid) async {
+    ConversationItem? target;
+    try {
+      target = await api.get(uuid);
+    } on ApiException {
+      return;
+    }
+    if (target == null || _disposed) return;
+    _noteAssignee(target, quiet: true);
+    final tab = target.assignedUserUuid == me.uuid
+        ? InboxTab.mine
+        : target.assignedUserUuid == null &&
+              target.state == ConversationState.open
+        ? InboxTab.queue
+        : InboxTab.all;
+    if (tab != _tab || _search.isNotEmpty) {
+      _tab = tab;
+      _search = '';
+      notifyListeners();
+      await loadList();
+    }
+    final listed = _conversations.where((c) => c.uuid == uuid);
+    await select(listed.isEmpty ? target : listed.first);
+  }
+
+  /// App command `focus`.
+  void requestFocus() {
+    if (!_disposed) _focusRequests.add(null);
   }
 
   void closeThread() {
@@ -455,6 +520,7 @@ class InboxController extends ChangeNotifier {
         revision: conversation.revision,
         changes: changes,
       );
+      if (updated != null) _noteAssignee(updated, quiet: true);
       if (updated != null && _selected?.uuid == conversation.uuid) {
         _selected = updated;
         notifyListeners();
@@ -511,10 +577,43 @@ class InboxController extends ChangeNotifier {
     final open = _selected;
     final affected =
         open != null && changes.any((c) => c.conversationUuid == open.uuid);
-    unawaited(loadList(silent: true));
+    final before = Map<String, String?>.of(_assignee);
+    unawaited(
+      loadList(silent: true).then((_) => _detectAssignments(changes, before)),
+    );
     unawaited(refreshUnread());
     if (affected) {
       unawaited(_refreshOpenAfterChange());
+    }
+  }
+
+  /// A conversation of the feed that is mine now and was not before is a new assignment. Plain
+  /// messages of conversations never seen are not checked (no request per message).
+  Future<void> _detectAssignments(
+    List<ConversationChange> changes,
+    Map<String, String?> before,
+  ) async {
+    final candidates = <String>{
+      for (final change in changes)
+        if (!change.isMessage || before.containsKey(change.conversationUuid))
+          change.conversationUuid,
+    }.take(10);
+    for (final uuid in candidates) {
+      if (_disposed) return;
+      if (before[uuid] == me.uuid || _announced.contains(uuid)) continue;
+      if (_assignee[uuid] != me.uuid) {
+        // Not in the list that was refreshed (another tab): ask for it.
+        try {
+          final item = await api.get(uuid);
+          if (item != null) _noteAssignee(item);
+        } on ApiException {
+          continue;
+        }
+      }
+      if (_assignee[uuid] == me.uuid) {
+        _announced.add(uuid);
+        _assignments.add(uuid);
+      }
     }
   }
 
@@ -532,6 +631,8 @@ class InboxController extends ChangeNotifier {
     _disposed = true;
     _watcher?.dispose();
     unawaited(_events.close());
+    unawaited(_focusRequests.close());
+    unawaited(_assignments.close());
     super.dispose();
   }
 }
