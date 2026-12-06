@@ -72,6 +72,15 @@ class _InboxPageState extends State<InboxPage> {
       InboxNotice.transferred => l.toastTransferred(event.detail ?? ''),
       InboxNotice.accepted => l.toastAccepted,
       InboxNotice.offerNotYours => l.toastOfferNotYours,
+      InboxNotice.storageUnavailable => l.noticeStorageUnavailable,
+      InboxNotice.uploadFailed => l.noticeUploadFailed,
+      InboxNotice.mediaTooLarge => l.noticeMediaTooLarge,
+      InboxNotice.micDenied => l.noticeMicDenied,
+      InboxNotice.voiceUnsupported => l.noticeVoiceUnsupported,
+      InboxNotice.fileInfected => l.noticeFileInfected,
+      InboxNotice.fileScanTooLarge => l.noticeFileScanTooLarge,
+      InboxNotice.fileScanRejected => l.noticeFileScanRejected,
+      InboxNotice.scanUnavailable => l.noticeScanUnavailable,
     };
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger
@@ -82,11 +91,7 @@ class _InboxPageState extends State<InboxPage> {
   Future<void> _openContactSheet() async {
     final conversation = widget.controller.selected;
     if (conversation == null) return;
-    await showContactSheet(
-      context,
-      conversation,
-      openInApp: widget.openInApp,
-    );
+    await showContactSheet(context, conversation, openInApp: widget.openInApp);
   }
 
   @override

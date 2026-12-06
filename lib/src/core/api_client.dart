@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart' show MediaType;
 
 import '../version/client_identity.dart';
 import 'browser.dart' as browser;
@@ -145,6 +147,77 @@ class ApiClient {
 
   Future<dynamic> delete(String path, {Object? body}) =>
       _send('DELETE', path, body: body);
+
+  /// `multipart/form-data` upload (field `file` plus [fields]). Same headers as every mutation
+  /// (cookie, CSRF, environment). Not retried automatically: the attendant picks again. The
+  /// browser client has no upload progress events, so callers show an indeterminate indicator.
+  Future<dynamic> upload(
+    String path, {
+    required Uint8List bytes,
+    required String fileName,
+    String? contentType,
+    Map<String, String> fields = const {},
+    Duration timeout = const Duration(seconds: 120),
+  }) async {
+    final request = http.MultipartRequest('POST', _uri(path, null));
+    request.headers.addAll(
+      headersFor(path, mutating: true, idempotencyKey: newUuidV4()),
+    );
+    request.fields.addAll(fields);
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: fileName,
+        contentType: _mediaType(contentType),
+      ),
+    );
+    return _decode(await _roundTrip(request, timeout));
+  }
+
+  static MediaType? _mediaType(String? value) {
+    if (value == null || !value.contains('/')) return null;
+    try {
+      return MediaType.parse(value);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Raw bytes of an authenticated GET (the attachment proxy): the headers a URL cannot carry
+  /// (environment) are sent here. Returns the bytes and the answered content type.
+  Future<({Uint8List bytes, String? contentType})> getBytes(
+    String path, {
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    final request = http.Request('GET', _uri(path, null));
+    request.headers.addAll(headersFor(path));
+    request.headers['Accept'] = '*/*';
+    final response = await _roundTrip(request, timeout);
+    if (response.statusCode >= 200 && response.statusCode < 300) {
+      return (
+        bytes: response.bodyBytes,
+        contentType: response.headers['content-type'],
+      );
+    }
+    _decode(response);
+    throw ApiException(response.statusCode);
+  }
+
+  Future<http.Response> _roundTrip(
+    http.BaseRequest request,
+    Duration timeout,
+  ) async {
+    try {
+      final streamed = await _client.send(request).timeout(timeout);
+      return await http.Response.fromStream(streamed);
+    } on TimeoutException {
+      throw const ApiException(0, code: 'TIMEOUT');
+    } on Object catch (error) {
+      if (error is ApiException) rethrow;
+      throw ApiException(0, code: 'NETWORK', message: error.toString());
+    }
+  }
 
   Future<dynamic> _send(
     String method,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import '../core/api_client.dart';
 import 'models.dart';
 
@@ -36,10 +38,7 @@ class ConversationsApi {
         'accountUUID': accountUuid,
       },
     );
-    return [
-      for (final item in itemsOf(body))
-        ?ConversationItem.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?ConversationItem.fromJson(item)];
   }
 
   Future<ConversationItem?> get(String uuid) async {
@@ -71,6 +70,57 @@ class ConversationsApi {
     },
   );
 
+  /// `POST /conversations/:uuid/attachments`: stores the file and returns its `CnmMediaJson`. It
+  /// does not create the message; [sendMedia] does. Voice notes pass `voice=1` and `durationMs`.
+  Future<MediaInfo> uploadAttachment(
+    String uuid, {
+    required Uint8List bytes,
+    required String fileName,
+    String? contentType,
+    bool voice = false,
+    int? durationMs,
+  }) async {
+    final body = await client.upload(
+      'conversations/$uuid/attachments',
+      bytes: bytes,
+      fileName: fileName,
+      contentType: contentType,
+      fields: {
+        if (voice) 'voice': '1',
+        if (durationMs != null) 'durationMs': '$durationMs',
+      },
+    );
+    final data = dataOf(body);
+    final media = MediaInfo.fromJson(data?['media']);
+    if (media == null) throw const ApiException(502, code: 'INVALID_RESPONSE');
+    return media;
+  }
+
+  /// Sends an uploaded [media] as a reply. [kind] is `image|audio|video|document`; [body] is the
+  /// optional caption. The same [clientMessageId] on a retry never dispatches twice.
+  Future<void> sendMedia(
+    String uuid, {
+    required String kind,
+    required MediaInfo media,
+    String? body,
+    required String clientMessageId,
+  }) => client.post(
+    'conversations/$uuid/messages',
+    body: {
+      'kind': kind,
+      'media': media.toJson(),
+      if (body != null && body.trim().isNotEmpty) 'body': body.trim(),
+      'clientMessageId': clientMessageId,
+    },
+  );
+
+  /// Authenticated proxy of a message attachment (same origin, session cookie, environment
+  /// header), as bytes: a plain URL could not carry the environment header.
+  Future<({Uint8List bytes, String? contentType})> attachment(
+    String uuid,
+    String messageUuid,
+  ) => client.getBytes('conversations/$uuid/messages/$messageUuid/attachment');
+
   Future<void> markRead(String uuid) => client.post('conversations/$uuid/read');
 
   /// `PUT` with the revision the attendant saw; a stale revision is 409 `CONVERSATION_CONFLICT`.
@@ -92,10 +142,7 @@ class ConversationsApi {
       'conversations/quick-replies',
       query: {'status': '1', 'limit': '500', 'accountUUID': accountUuid},
     );
-    return [
-      for (final item in itemsOf(body))
-        ?QuickReply.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?QuickReply.fromJson(item)];
   }
 
   Future<List<Assignee>> members({String? search}) async {
@@ -126,7 +173,9 @@ class ConversationsApi {
           if (item['SupportTeamUUID'] != null)
             Assignee(
               uuid: item['SupportTeamUUID'].toString(),
-              name: item['Name']?.toString() ?? item['SupportTeamUUID'].toString(),
+              name:
+                  item['Name']?.toString() ??
+                  item['SupportTeamUUID'].toString(),
               isTeam: true,
             ),
       ];
@@ -166,8 +215,9 @@ class ConversationsApi {
 
   // ---- Presence (C4) ------------------------------------------------------------------------
 
-  Future<AgentPresence> presence() async =>
-      AgentPresence.fromJson(dataOf(await client.get('conversations/presence')));
+  Future<AgentPresence> presence() async => AgentPresence.fromJson(
+    dataOf(await client.get('conversations/presence')),
+  );
 
   /// Upsert of the caller's presence; also counts as a heartbeat. [shiftEndsAt] is sent as UTC
   /// ISO-8601, or null to clear it.
@@ -199,10 +249,7 @@ class ConversationsApi {
       'conversations/presence/team',
       query: {'accountUUID': accountUuid},
     );
-    return [
-      for (final item in itemsOf(body))
-        ?TeamPresence.fromJson(item),
-    ];
+    return [for (final item in itemsOf(body)) ?TeamPresence.fromJson(item)];
   }
 
   /// Accepts an offered conversation; 409 `CONVERSATION_OFFER_NOT_YOURS` when it is not mine.

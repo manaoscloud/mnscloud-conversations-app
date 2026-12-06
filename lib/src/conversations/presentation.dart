@@ -26,6 +26,25 @@ String formatDateTime(DateTime? time) {
       '${two(local.hour)}:${two(local.minute)}';
 }
 
+/// `mm:ss` of a recording or an audio message.
+String formatDuration(Duration value) {
+  final seconds = value.inSeconds;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${two(seconds ~/ 60)}:${two(seconds % 60)}';
+}
+
+/// Human size of an attachment (`1.2 MB`).
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(0)} KB';
+  return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+}
+
+/// Voice notes (Ogg/Opus) are deliverable on every known channel family: WhatsApp and Telegram
+/// as a voice message, Messenger/Instagram and e-mail as an audio attachment, webchat/internal
+/// through the proxy. Only an unknown channel hides the button.
+bool voiceDeliverable(ChannelGroup group) => group != ChannelGroup.other;
+
 IconData channelIcon(ChannelGroup group) => switch (group) {
   ChannelGroup.whatsapp => Icons.chat,
   ChannelGroup.webchat => Icons.language,

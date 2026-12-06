@@ -7,6 +7,7 @@ import '../embed/embed_scope.dart';
 import 'action_dialogs.dart';
 import 'composer.dart';
 import 'inbox_controller.dart';
+import 'message_media.dart';
 import 'models.dart';
 import 'presence_widgets.dart';
 import 'presentation.dart';
@@ -192,18 +193,16 @@ class _ThreadHeader extends StatelessWidget {
                   key: const Key('actionTransfer'),
                   icon: const Icon(Icons.swap_horiz, size: 18),
                   label: Text(l.actionTransfer),
-                  onPressed: () => unawaited(
-                    transferConversation(context, controller),
-                  ),
+                  onPressed: () =>
+                      unawaited(transferConversation(context, controller)),
                 ),
               if (!resolved)
                 OutlinedButton.icon(
                   key: const Key('actionSnooze'),
                   icon: const Icon(Icons.snooze, size: 18),
                   label: Text(l.actionSnooze),
-                  onPressed: () => unawaited(
-                    snoozeConversation(context, controller),
-                  ),
+                  onPressed: () =>
+                      unawaited(snoozeConversation(context, controller)),
                 ),
               _PriorityMenu(controller: controller, conversation: conversation),
               if (resolved)
@@ -286,28 +285,31 @@ class _Messages extends StatelessWidget {
     // selectable (copy a phone number, a protocol).
     return SelectionArea(
       child: ListView.builder(
-      key: const Key('messageList'),
-      reverse: true,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      itemCount: messages.length + extra,
-      itemBuilder: (context, index) {
-        if (index == messages.length) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Center(
-              child: controller.loadingOlder
-                  ? const CircularProgressIndicator()
-                  : TextButton.icon(
-                      key: const Key('loadOlder'),
-                      icon: const Icon(Icons.history),
-                      label: Text(l.loadOlder),
-                      onPressed: () => unawaited(controller.loadOlder()),
-                    ),
-            ),
+        key: const Key('messageList'),
+        reverse: true,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        itemCount: messages.length + extra,
+        itemBuilder: (context, index) {
+          if (index == messages.length) {
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Center(
+                child: controller.loadingOlder
+                    ? const CircularProgressIndicator()
+                    : TextButton.icon(
+                        key: const Key('loadOlder'),
+                        icon: const Icon(Icons.history),
+                        label: Text(l.loadOlder),
+                        onPressed: () => unawaited(controller.loadOlder()),
+                      ),
+              ),
+            );
+          }
+          return MessageBubble(
+            message: messages[messages.length - 1 - index],
+            load: attachmentLoaderOf(controller),
           );
-        }
-        return MessageBubble(message: messages[messages.length - 1 - index]);
-      },
+        },
       ),
     );
   }
@@ -315,9 +317,12 @@ class _Messages extends StatelessWidget {
 
 /// One message: inbound (left), outbound (right, with delivery state) or internal note.
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message});
+  const MessageBubble({super.key, required this.message, this.load});
 
   final MessageItem message;
+
+  /// Fetches an attachment through the authenticated proxy; without it media is not drawn.
+  final AttachmentLoader? load;
 
   @override
   Widget build(BuildContext context) {
@@ -338,7 +343,9 @@ class MessageBubble extends StatelessWidget {
         : scheme.onSurface;
     final failed = message.delivery == MessageDelivery.failed;
     return Align(
-      alignment: outbound || note ? Alignment.centerRight : Alignment.centerLeft,
+      alignment: outbound || note
+          ? Alignment.centerRight
+          : Alignment.centerLeft,
       child: ConstrainedBox(
         constraints: BoxConstraints(
           maxWidth: (MediaQuery.sizeOf(context).width * 0.8)
@@ -366,7 +373,11 @@ class MessageBubble extends StatelessWidget {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.sticky_note_2_outlined, size: 14, color: foreground),
+                      Icon(
+                        Icons.sticky_note_2_outlined,
+                        size: 14,
+                        color: foreground,
+                      ),
                       const SizedBox(width: 4),
                       Text(
                         l.internalNote,
@@ -385,10 +396,15 @@ class MessageBubble extends StatelessWidget {
                     color: foreground.withValues(alpha: 0.75),
                   ),
                 ),
-              Text(
-                message.body,
-                style: theme.textTheme.bodyMedium?.copyWith(color: foreground),
-              ),
+              if (load != null && message.isMediaKind)
+                MessageMedia(message: message, load: load!, color: foreground),
+              if (MessageMedia.showsBody(message) && message.body.isNotEmpty)
+                Text(
+                  message.body,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foreground,
+                  ),
+                ),
               const SizedBox(height: 2),
               Row(
                 mainAxisSize: MainAxisSize.min,

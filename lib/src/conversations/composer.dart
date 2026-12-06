@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../core/composer_activity.dart';
+import '../core/media_platform.dart';
+import 'composer_media.dart';
 import 'inbox_controller.dart';
 import 'models.dart';
 import 'presentation.dart';
@@ -46,8 +48,20 @@ class _ComposerState extends State<Composer> {
 
   StreamSubscription<void>? _focusRequests;
 
+  // Voice note in progress (the encoder keeps recording until stop or cancel).
+  VoiceRecording? _recording;
+  bool _starting = false;
+  bool _holdMode = false;
+  // Finger lifted while the microphone was still starting (permission prompt, quick press).
+  bool _releasedWhileStarting = false;
+  final Stopwatch _press = Stopwatch();
+  Timer? _ticker;
+  final Stopwatch _clock = Stopwatch();
+  Duration _elapsed = Duration.zero;
+
   @override
   void dispose() {
+    _abandonRecording();
     unawaited(_focusRequests?.cancel());
     widget.controller.removeListener(_onControllerChanged);
     _text.removeListener(_onTextChanged);
@@ -64,6 +78,7 @@ class _ComposerState extends State<Composer> {
       _conversationUuid = uuid;
       _text.clear();
       _closeQuick();
+      _discardRecording();
     }
   }
 
@@ -159,6 +174,152 @@ class _ComposerState extends State<Composer> {
     }
     final sent = await controller.send(_text.text);
     if (sent && mounted) _text.clear();
+  }
+
+  // ---- Media (C5) ---------------------------------------------------------------------------
+
+  /// What the file picker offers: images, PDF, audio, video and office/text documents. The API
+  /// checks the real content signature; this only narrows the picker.
+  static const _accept =
+      'image/*,audio/*,video/mp4,application/pdf,.docx,.xlsx,.odt,.ods,.txt,.csv';
+
+  /// Must run synchronously from the tap: the picker only opens on a user gesture.
+  Future<void> _attach({bool camera = false}) async {
+    final picked = await mediaPlatform.pickFile(
+      accept: camera ? 'image/*' : _accept,
+      capture: camera,
+    );
+    if (picked == null || !mounted) return;
+    final sent = await widget.controller.sendMedia(
+      bytes: picked.bytes,
+      fileName: picked.name,
+      contentType: picked.contentType,
+      caption: _text.text,
+    );
+    if (sent && mounted) _text.clear();
+  }
+
+  /// Starts a voice note from the tap (or the press) itself so the microphone permission prompt
+  /// belongs to the gesture. [hold] means it ends when the finger lifts.
+  final GlobalKey _voiceKey = GlobalKey();
+
+  Future<void> _startVoice({bool hold = false}) async {
+    if (_recording != null || _starting) return;
+    _starting = true;
+    _releasedWhileStarting = false;
+    _press
+      ..reset()
+      ..start();
+    final controller = widget.controller;
+    try {
+      final recording = await mediaPlatform.startRecording();
+      if (!mounted) {
+        await recording.cancel();
+        return;
+      }
+      final released = hold && _releasedWhileStarting;
+      if (released) {
+        // The finger is already up: a quick press is dropped, a long one is sent (>= 1 s).
+        if (_press.elapsed < const Duration(seconds: 1)) {
+          await recording.cancel();
+          return;
+        }
+        _recording = recording;
+        _starting = false;
+        unawaited(_finishVoice());
+        return;
+      }
+      _clock
+        ..reset()
+        ..start();
+      _ticker = Timer.periodic(const Duration(milliseconds: 250), (_) {
+        if (mounted) setState(() => _elapsed = _clock.elapsed);
+      });
+      setState(() {
+        _recording = recording;
+        _holdMode = hold;
+        _elapsed = Duration.zero;
+      });
+    } on MicrophoneDenied {
+      controller.announce(InboxNotice.micDenied);
+    } on VoiceUnsupported {
+      controller.announce(InboxNotice.voiceUnsupported);
+    } finally {
+      _starting = false;
+      _press.stop();
+    }
+  }
+
+  void _resetRecording() {
+    _ticker?.cancel();
+    _ticker = null;
+    _clock.stop();
+    _recording = null;
+    _holdMode = false;
+  }
+
+  /// Stops and drops a recording without touching state (dispose).
+  void _abandonRecording() {
+    final recording = _recording;
+    _resetRecording();
+    if (recording != null) unawaited(recording.cancel());
+  }
+
+  /// Throws the recording away (cancel button, another conversation).
+  void _discardRecording() {
+    if (_recording == null) return;
+    _abandonRecording();
+    if (mounted) setState(() {});
+  }
+
+  /// Ends the recording and sends it as a voice note (`voice=1`, `durationMs`).
+  Future<void> _finishVoice() async {
+    final recording = _recording;
+    if (recording == null) return;
+    setState(_resetRecording);
+    final controller = widget.controller;
+    final VoiceClip clip;
+    try {
+      clip = await recording.stop();
+    } catch (_) {
+      controller.announce(InboxNotice.voiceUnsupported);
+      return;
+    }
+    // A tap by mistake is not a message.
+    if (clip.durationMs < 600 || clip.bytes.isEmpty) return;
+    final stamp = DateTime.now().millisecondsSinceEpoch;
+    await controller.sendMedia(
+      bytes: clip.bytes,
+      fileName: 'voice-$stamp.ogg',
+      contentType: 'audio/ogg',
+      voice: true,
+      durationMs: clip.durationMs,
+    );
+  }
+
+  List<Widget> _attachButtons(
+    AppLocalizations l,
+    InboxController controller,
+    bool blocked,
+  ) {
+    final disabled = blocked || controller.uploading;
+    final narrow = MediaQuery.sizeOf(context).width < 600;
+    return [
+      IconButton(
+        key: const Key('attachFile'),
+        tooltip: blocked ? l.attachDisabled : l.attachFile,
+        icon: const Icon(Icons.attach_file),
+        onPressed: disabled ? null : () => unawaited(_attach()),
+      ),
+      // Phones: the camera through `capture`; desktops just get the image picker above.
+      if (narrow)
+        IconButton(
+          key: const Key('attachPhoto'),
+          tooltip: blocked ? l.attachDisabled : l.attachPhoto,
+          icon: const Icon(Icons.photo_camera_outlined),
+          onPressed: disabled ? null : () => unawaited(_attach(camera: true)),
+        ),
+    ];
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -309,45 +470,95 @@ class _ComposerState extends State<Composer> {
                   ],
                 ),
                 const SizedBox(height: 4),
+                if (controller.uploading)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Column(
+                      key: const Key('uploadProgress'),
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(l.uploadingFile, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 4),
+                        const LinearProgressIndicator(),
+                      ],
+                    ),
+                  ),
                 Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: _recording != null
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: Focus(
-                        onKeyEvent: _onKey,
-                        child: TextField(
-                          key: const Key('composerField'),
-                          controller: _text,
-                          focusNode: _focus,
-                          minLines: 1,
-                          maxLines: 6,
-                          keyboardType: TextInputType.multiline,
-                          textCapitalization: TextCapitalization.sentences,
-                          decoration: InputDecoration(
-                            hintText: note
-                                ? l.composerHintNote
-                                : l.composerHintReply,
-                            isDense: true,
-                            border: const OutlineInputBorder(),
+                    if (_recording != null)
+                      Expanded(
+                        child: RecordingBar(
+                          elapsed: _elapsed,
+                          onCancel: _discardRecording,
+                          onSend: () => unawaited(_finishVoice()),
+                        ),
+                      )
+                    else ...[
+                      ..._attachButtons(l, controller, closed || note),
+                      Expanded(
+                        child: Focus(
+                          onKeyEvent: _onKey,
+                          child: TextField(
+                            key: const Key('composerField'),
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 6,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              hintText: note
+                                  ? l.composerHintNote
+                                  : l.composerHintReply,
+                              isDense: true,
+                              border: const OutlineInputBorder(),
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    IconButton.filled(
-                      key: const Key('sendMessage'),
-                      tooltip: l.send,
-                      icon: controller.sending
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.send),
-                      onPressed: controller.sending
-                          ? null
-                          : () => unawaited(_send()),
-                    ),
+                      const SizedBox(width: 8),
+                    ],
+                    // The same element stays mounted while a hold-to-talk recording starts, or
+                    // the release of the finger would never reach it.
+                    if (mediaPlatform.canRecordVoice &&
+                        voiceDeliverable(conversation.channel) &&
+                        (_recording == null || _holdMode))
+                      VoiceButton(
+                        key: _voiceKey,
+                        enabled: !(closed || note) && !controller.uploading,
+                        tooltip: (closed || note)
+                            ? l.attachDisabled
+                            : l.voiceRecord,
+                        onStart: ({required bool hold}) =>
+                            unawaited(_startVoice(hold: hold)),
+                        onRelease: () {
+                          if (_holdMode) {
+                            unawaited(_finishVoice());
+                          } else if (_starting) {
+                            _releasedWhileStarting = true;
+                          }
+                        },
+                      ),
+                    if (_recording == null)
+                      IconButton.filled(
+                        key: const Key('sendMessage'),
+                        tooltip: l.send,
+                        icon: controller.sending
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : const Icon(Icons.send),
+                        onPressed: controller.sending
+                            ? null
+                            : () => unawaited(_send()),
+                      ),
                   ],
                 ),
               ],

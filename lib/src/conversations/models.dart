@@ -2,6 +2,8 @@
 /// a missing field never throws (the server is the source of truth).
 library;
 
+import 'dart:convert';
+
 String? _text(Map<dynamic, dynamic> map, String key) {
   final value = map[key];
   if (value == null) return null;
@@ -220,38 +222,39 @@ class ConversationItem {
     );
   }
 
-  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) => ConversationItem(
-    uuid: uuid,
-    channelName: channelName,
-    channelKind: channelKind,
-    accountUuid: accountUuid,
-    accountName: accountName,
-    contactName: contactName,
-    contactPhone: contactPhone,
-    contactEmail: contactEmail,
-    contactExternalId: contactExternalId,
-    lastMessage: lastMessage,
-    unreadCount: unreadCount ?? this.unreadCount,
-    state: state,
-    priority: priority,
-    assignedUserUuid: assignedUserUuid,
-    assignedName: assignedName,
-    teamUuid: teamUuid,
-    lastMessageAt: lastMessageAt,
-    subject: subject,
-    serviceWindowEndsAt: serviceWindowEndsAt,
-    windowOpen: windowOpen,
-    snoozedUntil: snoozedUntil,
-    revision: revision,
-    customerUuid: customerUuid,
-    customerName: customerName,
-    crmContactUuid: crmContactUuid,
-    crmContactName: crmContactName,
-    crmLeadUuid: crmLeadUuid,
-    crmLeadName: crmLeadName,
-    offerExpiresAt: clearOffer ? null : offerExpiresAt,
-    assigneePresence: assigneePresence,
-  );
+  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) =>
+      ConversationItem(
+        uuid: uuid,
+        channelName: channelName,
+        channelKind: channelKind,
+        accountUuid: accountUuid,
+        accountName: accountName,
+        contactName: contactName,
+        contactPhone: contactPhone,
+        contactEmail: contactEmail,
+        contactExternalId: contactExternalId,
+        lastMessage: lastMessage,
+        unreadCount: unreadCount ?? this.unreadCount,
+        state: state,
+        priority: priority,
+        assignedUserUuid: assignedUserUuid,
+        assignedName: assignedName,
+        teamUuid: teamUuid,
+        lastMessageAt: lastMessageAt,
+        subject: subject,
+        serviceWindowEndsAt: serviceWindowEndsAt,
+        windowOpen: windowOpen,
+        snoozedUntil: snoozedUntil,
+        revision: revision,
+        customerUuid: customerUuid,
+        customerName: customerName,
+        crmContactUuid: crmContactUuid,
+        crmContactName: crmContactName,
+        crmLeadUuid: crmLeadUuid,
+        crmLeadName: crmLeadName,
+        offerExpiresAt: clearOffer ? null : offerExpiresAt,
+        assigneePresence: assigneePresence,
+      );
 }
 
 enum MessageDirection { inbound, outbound, internal }
@@ -278,6 +281,8 @@ class MessageItem {
     this.authorName,
     this.kind,
     this.error,
+    this.media,
+    this.importState = 'none',
   });
 
   final String uuid;
@@ -290,7 +295,26 @@ class MessageItem {
   final String? kind;
   final String? error;
 
+  /// Stored media (`CnmMediaJson`); never a URL: the bytes come from the authenticated proxy.
+  final MediaInfo? media;
+
+  /// `CnmMediaImportState`: none, pending (provider media being downloaded), done, failed.
+  final String importState;
+
   bool get isNote => direction == MessageDirection.internal || kind == 'note';
+
+  /// Media kinds of the contract (`image|audio|video|document`).
+  bool get isMediaKind => mediaKinds.contains(kind);
+
+  bool get hasMedia => media != null;
+
+  /// Inbound media still being imported from the provider ("Baixando mídia…").
+  bool get mediaImporting =>
+      media == null && isMediaKind && importState == 'pending';
+
+  /// Import gave up: the message keeps its label body ("Mídia indisponível").
+  bool get mediaUnavailable =>
+      media == null && isMediaKind && importState == 'failed';
 
   static MessageItem? fromJson(dynamic json) {
     if (json is! Map) return null;
@@ -300,7 +324,8 @@ class MessageItem {
     final direction = switch (_text(json, 'CnmDirection')) {
       'outbound' => MessageDirection.outbound,
       'internal' => MessageDirection.internal,
-      _ => kind == 'note' ? MessageDirection.internal : MessageDirection.inbound,
+      _ =>
+        kind == 'note' ? MessageDirection.internal : MessageDirection.inbound,
     };
     return MessageItem(
       uuid: uuid,
@@ -312,8 +337,86 @@ class MessageItem {
       authorName: _text(json, 'AuthorName'),
       kind: kind,
       error: _text(json, 'CnmError'),
+      media: MediaInfo.fromJson(json['CnmMediaJson']),
+      importState: _text(json, 'CnmMediaImportState') ?? 'none',
     );
   }
+}
+
+const mediaKinds = {'image', 'audio', 'video', 'document'};
+
+/// `CnmMediaJson`: `{storageBucketUUID,key,fileName,contentType,size,sha256,durationMs,voice}`.
+/// The API returns it from the upload and the client sends it back unchanged when sending.
+class MediaInfo {
+  const MediaInfo({
+    required this.storageBucketUuid,
+    required this.key,
+    required this.fileName,
+    required this.contentType,
+    required this.size,
+    this.sha256,
+    this.durationMs,
+    this.voice = false,
+  });
+
+  final String storageBucketUuid;
+  final String key;
+  final String fileName;
+  final String contentType;
+  final int size;
+  final String? sha256;
+  final int? durationMs;
+  final bool voice;
+
+  bool get isImage => contentType.startsWith('image/');
+  bool get isAudio => contentType.startsWith('audio/');
+  bool get isVideo => contentType.startsWith('video/');
+
+  /// Message `kind` for this media.
+  String get kind => isImage
+      ? 'image'
+      : isAudio
+      ? 'audio'
+      : isVideo
+      ? 'video'
+      : 'document';
+
+  /// Accepts the object or its JSON text (the column is stored as text).
+  static MediaInfo? fromJson(dynamic json) {
+    var value = json;
+    if (value is String && value.trim().startsWith('{')) {
+      try {
+        value = jsonDecode(value);
+      } on FormatException {
+        return null;
+      }
+    }
+    if (value is! Map) return null;
+    final key = _text(value, 'key');
+    if (key == null) return null;
+    final voice = value['voice'];
+    return MediaInfo(
+      storageBucketUuid: _text(value, 'storageBucketUUID') ?? '',
+      key: key,
+      fileName: _text(value, 'fileName') ?? 'file',
+      contentType: _text(value, 'contentType') ?? 'application/octet-stream',
+      size: _int(value, 'size') ?? 0,
+      sha256: _text(value, 'sha256'),
+      durationMs: _int(value, 'durationMs'),
+      voice: voice == 1 || voice == true || voice == '1',
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'storageBucketUUID': storageBucketUuid,
+    'key': key,
+    'fileName': fileName,
+    'contentType': contentType,
+    'size': size,
+    'sha256': sha256,
+    'durationMs': durationMs,
+    'voice': voice ? 1 : 0,
+  };
 }
 
 /// One page of messages, oldest first, plus the cursor of the next older page.
@@ -325,11 +428,11 @@ class MessagePage {
 
   static MessagePage fromBody(dynamic body) {
     final parsed = [
-      for (final item in itemsOf(body))
-        ?MessageItem.fromJson(item),
+      for (final item in itemsOf(body)) ?MessageItem.fromJson(item),
     ];
     final data = dataOf(body);
-    final cursor = data?['nextBefore'] ?? (body is Map ? body['nextBefore'] : null);
+    final cursor =
+        data?['nextBefore'] ?? (body is Map ? body['nextBefore'] : null);
     final next = cursor?.toString();
     return MessagePage(
       // The API answers newest first; the thread reads oldest to newest.
@@ -496,7 +599,10 @@ class UnreadSummary {
 
 /// One entry of the long-poll feed.
 class ConversationChange {
-  const ConversationChange({required this.conversationUuid, required this.kind});
+  const ConversationChange({
+    required this.conversationUuid,
+    required this.kind,
+  });
 
   final String conversationUuid;
   final String kind;
