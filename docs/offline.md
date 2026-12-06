@@ -112,6 +112,27 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   new one starts, and every send and grant call re-checks that the API client still targets the
   controller's environment; nothing is ever sent to another environment.
 
+- A page that is not ready (no lock, unreadable key, storage failed) never reports offline: it has no
+  probe or listeners, so it behaves like the online-only app. A page without the lock retries it on
+  visibility-visible and every 60 s; when granted it initialises as the owner and the notice goes away.
+  A failure after the lock was taken closes the database, releases the lock and shows the same notice.
+  Disposing while the database is opening waits for the open, closes, then releases the lock.
+- The database file is deleted only when it opened but rejected the key; a failing `backend.open` or any
+  other storage error keeps the data and runs the page online-only.
+- After a `CONVERSATION_OFFLINE_DISABLED` answer no grant is issued again (tick, visibility, probe) until
+  the next start or a manual action (policy saved in Settings); the tab works online without cache. Any
+  API answer other than a network failure clears the network-failure flag.
+- An unfiltered refresh (tab "all", no search or account) removes cached conversation rows and messages
+  absent from the fresh first page, except the open conversation. Drafts are never pruned by a refresh;
+  they are removed only when the server answers 403/404 for that conversation.
+- Sign-out from a tab that does not own the database uses the BroadcastChannel
+  `mnscloud-conversations-<dbName>`: it asks the owner for its unsent count (reply within 2 s, else 0),
+  shows the usual confirmation when above 0, then asks the owner to revoke (best effort), wipe and release,
+  and waits for the ack (max 3 s) before signing out.
+- "Enviar como nota" uses the id `n-<rejected clientMessageId>` (max 64 characters), so a retry is
+  idempotent; the button is disabled while it runs and a failure shows the send-failed notice. A
+  successful probe makes backed-off items due again.
+
 ## Connectivity recovery and clock skew
 
 - After a network failure (status 0) with the browser still "online", the 30 s tick and page

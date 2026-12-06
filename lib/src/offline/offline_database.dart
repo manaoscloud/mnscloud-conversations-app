@@ -63,9 +63,10 @@ class OfflineDatabase {
     CommonDatabase db;
     try {
       db = await _openAndKey(backend, dbName, key);
-    } catch (_) {
-      // Key no longer opens the database file (e.g. key reset or corrupted file): delete and start
-      // fresh with the current key.
+    } on _KeyRejectedException {
+      // The file opened but rejects the key (key reset or corrupted file): delete and start
+      // fresh with the current key. A failure of `backend.open` or any other storage error is
+      // NOT this case: it propagates and the data stays untouched.
       await backend.delete(dbName);
       db = await _openAndKey(backend, dbName, key);
     }
@@ -97,7 +98,7 @@ class OfflineDatabase {
       try {
         db.close();
       } catch (_) {}
-      rethrow;
+      throw const _KeyRejectedException();
     }
   }
 
@@ -291,17 +292,28 @@ class OfflineDatabase {
     }
   });
 
-  /// A fresh unfiltered first page arrived: keeps only [keepUuids], removing every other cached
-  /// conversation with its messages and draft. Outbox items are never touched.
-  Future<void> retainConversations(Set<String> keepUuids) => _write((db) {
+  /// A fresh unfiltered first page arrived: keeps only [keepUuids] (and [protectUuid], the open
+  /// conversation), removing every other cached conversation row with its cached messages.
+  /// Drafts and outbox items are never touched.
+  Future<void> retainConversations(
+    Set<String> keepUuids, {
+    String? protectUuid,
+  }) => _write((db) {
     final rows = db.select('SELECT uuid FROM conversations');
     for (final row in rows) {
       final uuid = row['uuid'] as String;
-      if (keepUuids.contains(uuid)) continue;
+      if (keepUuids.contains(uuid) || uuid == protectUuid) continue;
       db.execute('DELETE FROM conversations WHERE uuid = ?', [uuid]);
       db.execute('DELETE FROM messages WHERE conversation_uuid = ?', [uuid]);
-      db.execute('DELETE FROM drafts WHERE conversation_uuid = ?', [uuid]);
     }
+  });
+
+  /// The server answered 403/404 for [uuid]: it is gone or no longer visible, so its cached row,
+  /// messages and draft are removed.
+  Future<void> removeConversation(String uuid) => _write((db) {
+    db.execute('DELETE FROM conversations WHERE uuid = ?', [uuid]);
+    db.execute('DELETE FROM messages WHERE conversation_uuid = ?', [uuid]);
+    db.execute('DELETE FROM drafts WHERE conversation_uuid = ?', [uuid]);
   });
 
   OutboxItem? readOutboxItem(String clientMessageId) {
@@ -758,4 +770,9 @@ class OfflineDatabase {
       lastMessage: row['last_message'] as String?,
     );
   }
+}
+
+/// The database file opened but the key did not decrypt it.
+class _KeyRejectedException implements Exception {
+  const _KeyRejectedException();
 }

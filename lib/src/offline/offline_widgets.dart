@@ -322,9 +322,16 @@ class OutboxMessageBubble extends StatelessWidget {
                         style: FilledButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                         ),
-                        onPressed: () => unawaited(
-                          controller.sendRejectedAsNote(item.clientMessageId),
-                        ),
+                        onPressed:
+                            controller.isSendingRejectedAsNote(
+                              item.clientMessageId,
+                            )
+                            ? null
+                            : () => unawaited(
+                                controller.sendRejectedAsNote(
+                                  item.clientMessageId,
+                                ),
+                              ),
                         child: Text(l.outboxSendAsNote),
                       ),
                     TextButton(

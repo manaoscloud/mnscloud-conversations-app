@@ -283,11 +283,24 @@ class InboxController extends ChangeNotifier {
     await offline?.dismissOutboxItem(clientMessageId);
   }
 
+  final Set<String> _noteInFlight = <String>{};
+
+  /// True while "send as note" of this rejected item runs (the button is disabled).
+  bool isSendingRejectedAsNote(String clientMessageId) =>
+      _noteInFlight.contains(clientMessageId);
+
   Future<void> sendRejectedAsNote(String clientMessageId) async {
+    if (!_noteInFlight.add(clientMessageId)) return;
+    notifyListeners();
     try {
       await offline?.sendRejectedAsNote(clientMessageId);
     } on OutboxFullException catch (error) {
       _emit(InboxNotice.outboxFull, '${error.limit}');
+    } on ApiException catch (error) {
+      if (!error.isUnauthorized) _emit(InboxNotice.sendFailed);
+    } finally {
+      _noteInFlight.remove(clientMessageId);
+      notifyListeners();
     }
   }
 
@@ -386,6 +399,7 @@ class InboxController extends ChangeNotifier {
               _tab == InboxTab.all &&
               _search.isEmpty &&
               (_accountUuid == null || _accountUuid!.isEmpty),
+          protectUuid: _selected?.uuid,
         ),
       );
       final open = _selected;
@@ -569,6 +583,10 @@ class InboxController extends ChangeNotifier {
         }
       } else if (!silent && !error.isUnauthorized) {
         _emit(InboxNotice.loadThreadFailed);
+      }
+      // Gone or no longer visible: the cached row, messages and draft go too.
+      if (error.status == 403 || error.status == 404) {
+        unawaited(offlineCtrl?.discardConversation(target.uuid));
       }
     } finally {
       if (request == _threadRequest) {

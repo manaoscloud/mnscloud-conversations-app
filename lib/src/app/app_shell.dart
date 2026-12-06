@@ -303,7 +303,8 @@ class _AppShellState extends State<AppShell> {
   String _pushLanguage() => appLocale.value?.languageCode ?? browser.language();
 
   Future<void> _signOut() async {
-    final unsent = _offline.unsentOutboxCount;
+    // A tab that does not own the database asks the owner tab for its unsent count.
+    final unsent = await _offline.unsentCountForSignOut();
     if (unsent > 0 && mounted) {
       final l = AppLocalizations.of(context)!;
       final confirmed = await showDialog<bool>(
@@ -344,7 +345,8 @@ class _AppShellState extends State<AppShell> {
               currentGrantUuid: _offline.grant?.uuid,
               currentDeviceId: _offline.deviceId,
               onCurrentGrantRevoked: _offline.handleLocalGrantRevoked,
-              onPolicyUpdated: (_) => _offline.syncGrant(force: true),
+              onPolicyUpdated: (_) =>
+                  _offline.syncGrant(force: true, manual: true),
             ),
           ),
         ),

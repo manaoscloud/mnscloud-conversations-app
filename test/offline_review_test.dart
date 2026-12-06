@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:mnscloud_conversations_app/src/offline/offline_exceptions.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_models.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_storage.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_storage_io.dart';
+import 'package:mnscloud_conversations_app/src/offline/owner_channel.dart';
 import 'package:sqlite3/common.dart';
 
 import 'support/fake_backend.dart';
@@ -61,6 +63,10 @@ class _Harness {
     bool Function()? environmentIsCurrent,
     bool enablePeriodicFlush = false,
     Duration flushInterval = const Duration(seconds: 30),
+    OwnerChannel? Function(String)? openChannel,
+    void Function() Function(void Function(bool))? onVisibility,
+    Duration ownerReplyTimeout = const Duration(seconds: 2),
+    Duration ownerAckTimeout = const Duration(seconds: 3),
   }) {
     api = backend.api(retryDelays: const []);
     offline = OfflineController(
@@ -75,8 +81,11 @@ class _Harness {
         onlineListener = fn;
         return () {};
       },
-      listenVisibility: (_) => () {},
+      listenVisibility: onVisibility ?? (_) => () {},
       persistStorage: () async {},
+      openChannel: openChannel,
+      ownerReplyTimeout: ownerReplyTimeout,
+      ownerAckTimeout: ownerAckTimeout,
       acquireDbLock: acquireDbLock ?? (_) async => () {},
       environmentIsCurrent: environmentIsCurrent,
       enablePeriodicFlush: enablePeriodicFlush,
@@ -108,13 +117,17 @@ class _SpyBackend implements OfflineStorageBackend {
 
   final List<String> events;
   final bool unreadable;
+  Future<void>? openGate;
+  bool failOpen = false;
   final inner = MemoryOfflineStorageBackend(deviceId: _deviceId);
 
   @override
   bool get supportsEncryption => false;
   @override
-  Future<CommonDatabase> open(String dbName) {
+  Future<CommonDatabase> open(String dbName) async {
     events.add('open');
+    if (openGate != null) await openGate;
+    if (failOpen) throw StateError('storage broke');
     return inner.open(dbName);
   }
 
@@ -512,6 +525,222 @@ void main() {
     });
   });
 
+  group('H1/H2 not-ready tabs and disabled mode', () {
+    test('H1: a tab that is not ready never reports offline', () async {
+      final h = _Harness(_backend(), acquireDbLock: (_) async => null);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      h.online = false;
+      h.offline.markNetworkOffline();
+      expect(h.offline.isOffline, isFalse);
+      h.offline.markNetworkOnline();
+      expect(h.offline.isOffline, isFalse);
+    });
+
+    test('H2: after a disabled answer nothing is issued until a manual action', () async {
+      final backend = _backend(grant: {
+        'status': 'error',
+        'code': 'CONVERSATION_OFFLINE_DISABLED',
+      });
+      backend.on('POST', 'conversations/app/offline-grants', (_) {
+        return FakeBackend.jsonResponse({
+          'status': 'error',
+          'code': 'CONVERSATION_OFFLINE_DISABLED',
+        }, 403);
+      });
+      int posts() => backend.requests.where((r) => r.route.contains('offline-grants')).length;
+      final h = _Harness(backend);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      expect(posts(), 1);
+      expect(h.offline.offlineDisabledByAdmin, isTrue);
+      await h.offline.syncGrant();
+      await h.offline.syncGrant(force: true);
+      await h.offline.handleVisibilityVisible();
+      expect(posts(), 1);
+      await h.offline.syncGrant(force: true, manual: true);
+      expect(posts(), 2);
+    });
+
+    test('H2: a non-network error clears the network-failure flag', () async {
+      final backend = _backend();
+      final h = _Harness(backend);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      h.offline.markNetworkOffline();
+      backend.on('POST', 'conversations/app/offline-grants', (_) {
+        return FakeBackend.jsonResponse({'status': 'error'}, 500);
+      });
+      await h.offline.handleVisibilityVisible();
+      expect(h.offline.isOffline, isFalse);
+    });
+  });
+
+  group('M-a / M-c / minors', () {
+    test('M-a: an environment switch during the state write puts the item back', () async {
+      var sends = 0;
+      var current = true;
+      final backend = _backend(extra: (b) {
+        b.on('POST', 'conversations/c1/messages', (_) {
+          sends++;
+          return FakeBackend.jsonResponse({'status': 'success', 'data': {}}, 201);
+        });
+      });
+      final h = _Harness(backend, environmentIsCurrent: () => current);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      await h.goOffline();
+      await h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'a');
+      h.offline.addListener(() {
+        // Fires when the item turns `sending`: the environment moves right then.
+        if (h.offline.outboxFor('c1').any((i) => i.state == OutboxState.sending)) {
+          current = false;
+        }
+      });
+      await h.goOnline();
+      expect(sends, 0);
+      expect(h.offline.outboxFor('c1').single.state, OutboxState.queued);
+    });
+
+    test('M-c / minor-1: a failing backend.open keeps data, releases the lock, shows the notice', () async {
+      final events = <String>[];
+      var released = false;
+      final spy = _SpyBackend(events)..failOpen = true;
+      final h = _Harness(
+        _backend(),
+        storage: spy,
+        acquireDbLock: (_) async => () => released = true,
+      );
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      expect(h.offline.ready, isFalse);
+      expect(h.offline.onlineOnlyNotice, isTrue);
+      expect(released, isTrue);
+      expect(events, isNot(contains('delete')));
+      expect(events, isNot(contains('deleteKey')));
+    });
+
+    test('minor-2: dispose during open waits for the open before releasing the lock', () async {
+      final events = <String>[];
+      var released = false;
+      final gate = Completer<void>();
+      final spy = _SpyBackend(events)..openGate = gate.future;
+      final h = _Harness(
+        _backend(),
+        storage: spy,
+        acquireDbLock: (_) async => () => released = true,
+      );
+      final started = h.offline.start();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      h.offline.dispose();
+      expect(released, isFalse);
+      gate.complete();
+      await started;
+      expect(released, isTrue);
+    });
+
+    test('minor-3: a tab without the lock becomes the owner when it is released', () async {
+      var grantLock = false;
+      void Function(bool)? visible;
+      final backend = _backend();
+      final h = _Harness(
+        backend,
+        acquireDbLock: (_) async => grantLock ? () {} : null,
+        onVisibility: (fn) {
+          visible = fn;
+          return () {};
+        },
+      );
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      expect(h.offline.onlineOnlyNotice, isTrue);
+      visible!(true); // still held elsewhere
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(h.offline.ready, isFalse);
+      grantLock = true;
+      visible!(true);
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(h.offline.ready, isTrue);
+      expect(h.offline.onlineOnlyNotice, isFalse);
+    });
+
+    test('minor-5: a successful probe makes backed-off items due again', () async {
+      var status = 502;
+      final backend = _backend(extra: (b) {
+        b.on('POST', 'conversations/c1/messages', (_) {
+          return FakeBackend.jsonResponse({'status': 'success', 'data': {}}, status == 201 ? 201 : status);
+        });
+      });
+      final h = _Harness(backend);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      await h.goOffline();
+      await h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'a');
+      await h.goOnline();
+      expect(h.offline.outboxFor('c1').single.state, OutboxState.failed);
+      status = 201;
+      h.offline.markNetworkOffline();
+      await h.offline.handleVisibilityVisible();
+      expect(h.offline.outboxFor('c1').single.state, OutboxState.sent);
+    });
+  });
+
+  group('M-d cross-tab sign-out protocol', () {
+    test('a non-owner tab asks the owner, then the owner revokes, wipes and acks', () async {
+      final bus = _Bus();
+      var ownerReleased = false;
+      final backend = _backend(extra: (b) {
+        b.json('POST', 'conversations/app/offline-grants/grant-1/revoke', {'status': 'success'});
+      });
+      final storage = MemoryOfflineStorageBackend(deviceId: _deviceId);
+      final owner = _Harness(
+        backend,
+        storage: storage,
+        acquireDbLock: (_) async => () => ownerReleased = true,
+        openChannel: bus.open,
+      );
+      final other = _Harness(
+        backend,
+        acquireDbLock: (_) async => null,
+        openChannel: bus.open,
+        ownerReplyTimeout: const Duration(milliseconds: 80),
+        ownerAckTimeout: const Duration(milliseconds: 500),
+      );
+      addTearDown(owner.offline.dispose);
+      addTearDown(other.offline.dispose);
+      await owner.offline.start();
+      await other.offline.start();
+      await owner.goOffline();
+      await owner.offline.enqueue(conversationUuid: 'c1', note: false, body: 'na fila');
+      expect(owner.offline.unsentOutboxCount, 1);
+
+      expect(await other.offline.unsentCountForSignOut(), 1);
+      await other.offline.prepareForSignOut();
+      expect(owner.offline.ready, isFalse);
+      expect(storage.deleted, isNotEmpty);
+      expect(ownerReleased, isTrue);
+      expect(
+        backend.requests.where((r) => r.route.endsWith('offline-grants/grant-1/revoke')),
+        hasLength(1),
+      );
+    });
+
+    test('without an owner answer the count is 0 and sign-out proceeds', () async {
+      final bus = _Bus();
+      final other = _Harness(
+        _backend(),
+        acquireDbLock: (_) async => null,
+        openChannel: bus.open,
+        ownerReplyTimeout: const Duration(milliseconds: 50),
+        ownerAckTimeout: const Duration(milliseconds: 50),
+      );
+      addTearDown(other.offline.dispose);
+      await other.offline.start();
+      expect(await other.offline.unsentCountForSignOut(), 0);
+      await other.offline.prepareForSignOut(); // returns after the ack timeout
+    });
+  });
+
   group('inbox', () {
     Future<(_Harness, InboxController)> inboxFor(
       FakeBackend backend, {
@@ -599,8 +828,119 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 30));
       expect(h.offline.database!.readConversations().map((c) => c.uuid), ['c1']);
       expect(h.offline.database!.readMessages('c2'), isEmpty);
-      expect(h.offline.database!.readDraft('c2'), isNull);
+      // M-b: drafts are never pruned by a refresh.
+      expect(h.offline.database!.readDraft('c2'), 'rascunho');
       expect(h.offline.database!.readDraft('c1'), 'fica');
     });
+
+    test('M-b: the open conversation is protected; a 404 removes row, messages and draft', () async {
+      var all = <Object?>[
+        conversationJson('c1', assignedTo: 'user-1'),
+        conversationJson('c2'),
+      ];
+      var thread404 = false;
+      final backend = _backend(extra: (b) {
+        b.on('GET', 'conversations', (_) => FakeBackend.jsonResponse(listBody(all)));
+        b.on('GET', 'conversations/c2/messages', (_) {
+          return thread404
+              ? FakeBackend.jsonResponse({'status': 'error'}, 404)
+              : FakeBackend.jsonResponse(listBody([messageJson('m3', 'oi')]));
+        });
+      });
+      final (h, inbox) = await inboxFor(backend, select: false);
+      await inbox.setTab(InboxTab.all);
+      await inbox.select(inbox.conversations.firstWhere((c) => c.uuid == 'c2'));
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      await h.offline.saveDraft('c2', 'rascunho');
+      all = [conversationJson('c1', assignedTo: 'user-1')];
+      await inbox.loadList();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(
+        h.offline.database!.readConversations().map((c) => c.uuid),
+        containsAll(['c1', 'c2']),
+      );
+      thread404 = true;
+      await inbox.loadThread(silent: true);
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(h.offline.database!.readConversation('c2'), isNull);
+      expect(h.offline.database!.readMessages('c2'), isEmpty);
+      expect(h.offline.database!.readDraft('c2'), isNull);
+    });
+
+    test('minor-4: send-as-note is idempotent, guarded in flight and shows failures', () async {
+      var status = 500;
+      final ids = <String>[];
+      final backend = _backend(extra: (b) {
+        b.on('POST', 'conversations/c1/messages', (req) {
+          if (req.json['kind'] == 'text') {
+            return FakeBackend.jsonResponse({'status': 'error', 'code': 'CONVERSATION_WINDOW_CLOSED'}, 409);
+          }
+          ids.add(req.json['clientMessageId'] as String);
+          return FakeBackend.jsonResponse({'status': 'x'}, status);
+        });
+      });
+      final (h, inbox) = await inboxFor(backend);
+      await h.goOffline();
+      final item = await h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'oi');
+      await h.goOnline();
+      expect(h.offline.outboxFor('c1').single.state, OutboxState.rejected);
+      await h.offline.handleLocalGrantRevoked(); // no grant: the note goes online
+      // handleLocalGrantRevoked rejects queued items; keep ours rejected for the test.
+      final notices = <InboxNotice>[];
+      inbox.events.listen((e) => notices.add(e.notice));
+      final a = inbox.sendRejectedAsNote(item.clientMessageId);
+      expect(inbox.isSendingRejectedAsNote(item.clientMessageId), isTrue);
+      final b = inbox.sendRejectedAsNote(item.clientMessageId); // double tap
+      await Future.wait([a, b]);
+      expect(inbox.isSendingRejectedAsNote(item.clientMessageId), isFalse);
+      expect(ids, ['n-${item.clientMessageId}']);
+      await Future<void>.delayed(Duration.zero);
+      expect(notices, contains(InboxNotice.sendFailed));
+      expect(h.offline.outboxFor('c1'), hasLength(1)); // still there for a retry
+      status = 201;
+      await inbox.sendRejectedAsNote(item.clientMessageId);
+      expect(ids, ['n-${item.clientMessageId}', 'n-${item.clientMessageId}']);
+      expect(h.offline.outboxFor('c1'), isEmpty);
+      expect(OfflineController.noteIdFor('x' * 80), hasLength(64));
+    });
   });
+}
+
+/// In-process BroadcastChannel: a message reaches every other channel of the same name.
+class _Bus {
+  final List<_FakeChannel> _channels = [];
+
+  OwnerChannel? open(String name) {
+    final channel = _FakeChannel(this, name);
+    _channels.add(channel);
+    return channel;
+  }
+}
+
+class _FakeChannel implements OwnerChannel {
+  _FakeChannel(this._bus, this.name);
+
+  final _Bus _bus;
+  final String name;
+  final StreamController<String> _controller = StreamController<String>.broadcast();
+
+  @override
+  Stream<String> get messages => _controller.stream;
+
+  @override
+  void post(String message) {
+    for (final other in List.of(_bus._channels)) {
+      if (!identical(other, this) && other.name == name && !other._controller.isClosed) {
+        scheduleMicrotask(() {
+          if (!other._controller.isClosed) other._controller.add(message);
+        });
+      }
+    }
+  }
+
+  @override
+  void close() {
+    _bus._channels.remove(this);
+    unawaited(_controller.close());
+  }
 }

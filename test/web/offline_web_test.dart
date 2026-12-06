@@ -13,6 +13,7 @@ import 'package:mnscloud_conversations_app/src/offline/offline_database.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_exceptions.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_database_name.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_models.dart';
+import 'package:mnscloud_conversations_app/src/offline/owner_channel_web.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_storage_web.dart';
 import 'package:mnscloud_conversations_app/src/offline/web_key_store.dart';
 import 'package:sqlite3/wasm.dart';
@@ -166,6 +167,25 @@ void main() {
       throwsA(isA<OfflineKeyUnreadableException>()),
     );
     await _deleteIndexedDb('mnscloud_conversations_keys_test');
+  });
+
+
+  test('M-d: the BroadcastChannel reaches the other tab, not the sender', () async {
+    final name = 'chan-test-${DateTime.now().microsecondsSinceEpoch}';
+    final a = openOwnerChannel(name)!;
+    final b = openOwnerChannel(name)!;
+    final got = <String>[];
+    final self = <String>[];
+    final sub = b.messages.listen(got.add);
+    final subA = a.messages.listen(self.add);
+    a.post('{"type":"ping"}');
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    expect(got, ['{"type":"ping"}']);
+    expect(self, isEmpty);
+    await sub.cancel();
+    await subA.cancel();
+    a.close();
+    b.close();
   });
 
 }
