@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:mnscloud_conversations_app/src/conversations/conversations_api.dart';
 import 'package:mnscloud_conversations_app/src/conversations/inbox_controller.dart';
+import 'package:mnscloud_conversations_app/src/conversations/message_media.dart';
 import 'package:mnscloud_conversations_app/src/conversations/models.dart';
 import 'package:mnscloud_conversations_app/src/core/api_client.dart';
 import 'package:mnscloud_conversations_app/src/core/media_platform.dart';
@@ -31,6 +32,7 @@ Map<String, Object?> mediaJson({
   int size = 68,
   int? durationMs,
   int voice = 0,
+  String? scan,
 }) => {
   'storageBucketUUID': 'b1',
   'key': key,
@@ -40,6 +42,7 @@ Map<String, Object?> mediaJson({
   'sha256': 'abc',
   'durationMs': durationMs,
   'voice': voice,
+  'scan': ?scan,
 };
 
 Map<String, Object?> mediaMessage(
@@ -47,10 +50,12 @@ Map<String, Object?> mediaMessage(
   String kind, {
   Map<String, Object?>? media,
   String importState = 'none',
+  String? scanState,
   String direction = 'inbound',
   String delivery = 'received',
   String body = '[mídia]',
   String sentAt = '2026-12-04T15:10:00Z',
+  String? error,
 }) => {
   ...messageJson(
     uuid,
@@ -62,6 +67,8 @@ Map<String, Object?> mediaMessage(
   ),
   'CnmMediaJson': media,
   'CnmMediaImportState': importState,
+  'CnmMediaScanState': ?scanState,
+  'CnmError': ?error,
 };
 
 FakeBackend mediaBackend(List<Object?> messages) {
@@ -140,6 +147,105 @@ void main() {
       final text = MessageItem.fromJson(messageJson('m4', 'oi'))!;
       expect(text.isMediaKind, isFalse);
       expect(text.importState, 'none');
+    });
+
+    test(
+      'parses CnmMediaScanState and treats null/clean/skipped as displayable',
+      () {
+        MessageItem of(String? state) => MessageItem.fromJson(
+          mediaMessage('m', 'image', media: mediaJson(), scanState: state),
+        )!;
+        expect(of('pending').mediaScanPending, isTrue);
+        expect(of('pending').mediaScanInfected, isFalse);
+        expect(of('infected').mediaScanInfected, isTrue);
+        expect(of('infected').mediaScanPending, isFalse);
+        for (final ok in ['clean', 'skipped', null]) {
+          final msg = of(ok);
+          expect(msg.mediaScanState, ok);
+          expect(msg.mediaScanPending, isFalse);
+          expect(msg.mediaScanInfected, isFalse);
+        }
+      },
+    );
+
+    test('reads upload scan state but never serializes it', () {
+      final withScan = MediaInfo.fromJson(mediaJson(scan: 'skipped'))!;
+      expect(withScan.scan, 'skipped');
+      expect(withScan.toJson().containsKey('scan'), isFalse);
+      final withoutScan = MediaInfo.fromJson(mediaJson())!;
+      expect(withoutScan.scan, isNull);
+      expect(withoutScan.toJson().containsKey('scan'), isFalse);
+    });
+
+    test('maps attachment proxy scan errors (409/422) and ignores others', () {
+      expect(
+        mediaScanErrorOf(const ApiException(409, code: fileScanPendingCode)),
+        MediaScanError.pending,
+      );
+      expect(
+        mediaScanErrorOf(const ApiException(422, code: fileInfectedCode)),
+        MediaScanError.infected,
+      );
+      expect(
+        mediaScanErrorOf(
+          const ApiException(422, code: fileScanUnavailableCode),
+        ),
+        MediaScanError.unavailable,
+      );
+      expect(mediaScanErrorOf(const ApiException(409)), MediaScanError.pending);
+      expect(
+        mediaScanErrorOf(const ApiException(422)),
+        MediaScanError.infected,
+      );
+      expect(
+        mediaScanErrorOf(const ApiException(409, code: storageUnavailableCode)),
+        isNull,
+      );
+      expect(mediaScanErrorOf(const ApiException(404)), isNull);
+      expect(mediaScanErrorOf(StateError('boom')), isNull);
+    });
+  });
+
+  group('unavailable scan state', () {
+    test('message getter and l10n texts', () {
+      final m = MessageItem.fromJson(
+        mediaMessage(
+          'u',
+          'image',
+          media: mediaJson(),
+          scanState: 'unavailable',
+        ),
+      )!;
+      expect(m.mediaScanUnavailable, isTrue);
+      expect(m.mediaScanInfected, isFalse);
+      expect(m.mediaScanPending, isFalse);
+    });
+
+    testWidgets('renders the warning without preview or download', (
+      tester,
+    ) async {
+      final backend = mediaBackend([
+        mediaMessage(
+          'm-un',
+          'image',
+          media: mediaJson(),
+          importState: 'done',
+          scanState: 'unavailable',
+        ),
+      ]);
+      final controller = controllerFor(backend);
+      addTearDown(controller.dispose);
+      await pumpInbox(tester, controller);
+      await openC1(tester);
+      expect(
+        find.byKey(const Key('mediaScanUnavailable-m-un')),
+        findsOneWidget,
+      );
+      expect(find.text('Não foi possível verificar o arquivo'), findsOneWidget);
+      expect(
+        backend.where('GET', 'conversations/c1/messages/m-un/attachment'),
+        isEmpty,
+      );
     });
   });
 
@@ -231,6 +337,37 @@ void main() {
         expect(media['key'], startsWith('tenants/t1/conversations/'));
         expect(media['storageBucketUUID'], 'b1');
         expect(media['voice'], 0);
+      },
+    );
+
+    test(
+      'sendMedia never sends the scan state returned by uploadAttachment',
+      () async {
+        final backend = FakeBackend();
+        backend.json('POST', 'conversations/c1/attachments', {
+          'data': {'media': mediaJson(scan: 'pending')},
+        });
+        backend.json('POST', 'conversations/c1/messages', {
+          'status': 'success',
+        });
+        final api = ConversationsApi(backend.api());
+        final uploaded = await api.uploadAttachment(
+          'c1',
+          bytes: Uint8List.fromList('abc'.codeUnits),
+          fileName: 'foto.png',
+          contentType: 'image/png',
+        );
+        await api.sendMedia(
+          'c1',
+          kind: uploaded.kind,
+          media: uploaded,
+          clientMessageId: 'cid-scan',
+        );
+        final sent = backend
+            .where('POST', 'conversations/c1/messages')
+            .single
+            .json;
+        expect((sent['media'] as Map).containsKey('scan'), isFalse);
       },
     );
 
@@ -624,6 +761,327 @@ void main() {
       await tester.pumpAndSettle();
       expect(platform.saved.single, (name: 'a.pdf', size: 3));
     });
+
+    for (final size in [phone, desktop]) {
+      final label = '${size.width.toInt()} px';
+
+      testWidgets(
+        'antivirus scan states pending, infected, clean, skipped and null at $label',
+        (tester) async {
+          final backend = mediaBackend([
+            mediaMessage(
+              's-pending',
+              'image',
+              media: mediaJson(fileName: 'wait.png'),
+              importState: 'done',
+              scanState: 'pending',
+            ),
+            mediaMessage(
+              's-infected',
+              'document',
+              media: mediaJson(
+                contentType: 'application/pdf',
+                fileName: 'bad.pdf',
+              ),
+              direction: 'outbound',
+              delivery: 'failed',
+              body: 'Segue anexo',
+              scanState: 'infected',
+              error: 'media_infected',
+            ),
+            mediaMessage(
+              's-clean',
+              'image',
+              media: mediaJson(fileName: 'clean.png'),
+              importState: 'done',
+              scanState: 'clean',
+            ),
+            mediaMessage(
+              's-skipped',
+              'document',
+              media: mediaJson(
+                contentType: 'application/pdf',
+                fileName: 'skip.pdf',
+                size: 512,
+              ),
+              importState: 'done',
+              scanState: 'skipped',
+            ),
+            mediaMessage(
+              's-legacy',
+              'audio',
+              media: mediaJson(
+                contentType: 'audio/ogg',
+                fileName: 'old.ogg',
+                durationMs: 5000,
+              ),
+              importState: 'done',
+            ),
+          ]);
+          backend.on(
+            'GET',
+            'conversations/c1/messages/s-clean/attachment',
+            (_) => http.Response.bytes(pngBytes, 200),
+          );
+          final controller = controllerFor(backend);
+          addTearDown(controller.dispose);
+          await pumpInbox(tester, controller, size: size);
+          await openC1(tester);
+
+          // Pending: spinner + text, no preview/download, no proxy call.
+          expect(
+            find.byKey(const Key('mediaScanPending-s-pending')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('mediaScanPending-s-pending')),
+              matching: find.byType(CircularProgressIndicator),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Verificando antivírus…'), findsOneWidget);
+          expect(find.byKey(const Key('image-s-pending')), findsNothing);
+          expect(
+            backend.where(
+              'GET',
+              'conversations/c1/messages/s-pending/attachment',
+            ),
+            isEmpty,
+          );
+
+          // Infected: warning style + text, no download, no proxy call, no raw error code.
+          expect(
+            find.byKey(const Key('mediaScanInfected-s-infected')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('mediaScanInfected-s-infected')),
+              matching: find.byIcon(Icons.warning_amber_rounded),
+            ),
+            findsOneWidget,
+          );
+          expect(find.text('Arquivo bloqueado pelo antivírus'), findsOneWidget);
+          expect(find.byKey(const Key('fileChip-s-infected')), findsNothing);
+          expect(find.text('media_infected'), findsNothing);
+          expect(find.text('Segue anexo'), findsOneWidget);
+          expect(
+            backend.where(
+              'GET',
+              'conversations/c1/messages/s-infected/attachment',
+            ),
+            isEmpty,
+          );
+
+          // Clean, skipped and legacy NULL: current behaviour.
+          expect(find.byKey(const Key('image-s-clean')), findsOneWidget);
+          expect(find.byKey(const Key('fileChip-s-skipped')), findsOneWidget);
+          expect(find.byKey(const Key('audio-s-legacy')), findsOneWidget);
+          expect(find.text('[mídia]'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+
+    testWidgets(
+      'proxy 409 FILE_SCAN_PENDING and 422 FILE_SCAN_INFECTED map to scan states on image, file and audio',
+      (tester) async {
+        final backend = mediaBackend([
+          mediaMessage('img-p', 'image', media: mediaJson()),
+          mediaMessage('img-i', 'image', media: mediaJson()),
+          mediaMessage(
+            'doc-p',
+            'document',
+            media: mediaJson(
+              contentType: 'application/pdf',
+              fileName: 'wait.pdf',
+            ),
+          ),
+          mediaMessage(
+            'doc-i',
+            'document',
+            media: mediaJson(
+              contentType: 'application/pdf',
+              fileName: 'evil.pdf',
+            ),
+          ),
+          mediaMessage(
+            'aud-p',
+            'audio',
+            media: mediaJson(contentType: 'audio/ogg', durationMs: 3000),
+          ),
+          mediaMessage(
+            'aud-i',
+            'audio',
+            media: mediaJson(contentType: 'audio/ogg', durationMs: 4000),
+          ),
+        ]);
+        backend.json('GET', 'conversations/c1/messages/img-p/attachment', {
+          'code': fileScanPendingCode,
+        }, status: 409);
+        backend.json('GET', 'conversations/c1/messages/img-i/attachment', {
+          'code': fileInfectedCode,
+        }, status: 422);
+        backend.json('GET', 'conversations/c1/messages/doc-p/attachment', {
+          'code': fileScanPendingCode,
+        }, status: 409);
+        backend.json('GET', 'conversations/c1/messages/doc-i/attachment', {
+          'code': fileInfectedCode,
+        }, status: 422);
+        backend.json('GET', 'conversations/c1/messages/aud-p/attachment', {
+          'code': fileScanPendingCode,
+        }, status: 409);
+        backend.json('GET', 'conversations/c1/messages/aud-i/attachment', {
+          'code': fileInfectedCode,
+        }, status: 422);
+
+        final controller = controllerFor(backend);
+        addTearDown(controller.dispose);
+        await pumpInbox(tester, controller);
+        await openC1(tester);
+
+        // Images fetch eagerly and map 409/422 immediately.
+        expect(find.byKey(const Key('mediaScanPending-img-p')), findsOneWidget);
+        expect(
+          find.byKey(const Key('mediaScanInfected-img-i')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('imageRetry-img-p')), findsNothing);
+        expect(find.byKey(const Key('imageRetry-img-i')), findsNothing);
+
+        // Documents fetch on tap and map 409/422 without saving.
+        await tester.tap(find.byKey(const Key('fileChip-doc-p')));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const Key('mediaScanPending-doc-p')), findsOneWidget);
+        expect(find.byKey(const Key('fileChip-doc-p')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('fileChip-doc-i')));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.byKey(const Key('mediaScanInfected-doc-i')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('fileChip-doc-i')), findsNothing);
+        expect(platform.saved, isEmpty);
+
+        // Audio fetches on play and maps 409/422 without opening audio.
+        await tester.tap(find.byKey(const Key('audioToggle-aud-p')));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const Key('mediaScanPending-aud-p')), findsOneWidget);
+        expect(find.byKey(const Key('audioToggle-aud-p')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('audioToggle-aud-i')));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(
+          find.byKey(const Key('mediaScanInfected-aud-i')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('audioToggle-aud-i')), findsNothing);
+        expect(platform.audios, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'pending media renders thumbnail once thread reloads with clean scan state',
+      (tester) async {
+        final backend = mediaBackend([
+          mediaMessage(
+            'm-scan',
+            'image',
+            media: mediaJson(),
+            importState: 'done',
+            scanState: 'pending',
+          ),
+        ]);
+        backend.on(
+          'GET',
+          'conversations/c1/messages/m-scan/attachment',
+          (_) => http.Response.bytes(pngBytes, 200),
+        );
+        final controller = controllerFor(backend);
+        addTearDown(controller.dispose);
+        await pumpInbox(tester, controller);
+        await openC1(tester);
+
+        expect(
+          find.byKey(const Key('mediaScanPending-m-scan')),
+          findsOneWidget,
+        );
+        expect(
+          backend.where('GET', 'conversations/c1/messages/m-scan/attachment'),
+          isEmpty,
+        );
+
+        backend.json(
+          'GET',
+          'conversations/c1/messages',
+          listBody([
+            mediaMessage(
+              'm-scan',
+              'image',
+              media: mediaJson(),
+              importState: 'done',
+              scanState: 'clean',
+            ),
+          ]),
+        );
+        await controller.loadThread(silent: true);
+        for (var i = 0; i < 5; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+
+        expect(find.byKey(const Key('mediaScanPending-m-scan')), findsNothing);
+        expect(find.byKey(const Key('image-m-scan')), findsOneWidget);
+        expect(
+          backend.where('GET', 'conversations/c1/messages/m-scan/attachment'),
+          hasLength(1),
+        );
+      },
+    );
+
+    for (final (locale, pendingText, infectedText) in [
+      (
+        const Locale('pt'),
+        'Verificando antivírus…',
+        'Arquivo bloqueado pelo antivírus',
+      ),
+      (
+        const Locale('en'),
+        'Checking antivirus…',
+        'File blocked by the antivirus',
+      ),
+      (
+        const Locale('es'),
+        'Verificando antivirus…',
+        'Archivo bloqueado por el antivirus',
+      ),
+    ]) {
+      testWidgets('scan state texts are localized for ${locale.languageCode}', (
+        tester,
+      ) async {
+        final backend = mediaBackend([
+          mediaMessage(
+            'loc-p',
+            'image',
+            media: mediaJson(),
+            scanState: 'pending',
+          ),
+          mediaMessage(
+            'loc-i',
+            'document',
+            media: mediaJson(contentType: 'application/pdf'),
+            scanState: 'infected',
+          ),
+        ]);
+        final controller = controllerFor(backend);
+        addTearDown(controller.dispose);
+        await pumpInbox(tester, controller, locale: locale);
+        await openC1(tester);
+        expect(find.text(pendingText), findsOneWidget);
+        expect(find.text(infectedText), findsOneWidget);
+      });
+    }
   });
 
   group('composer', () {

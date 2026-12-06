@@ -32,11 +32,15 @@ matters (tenant storage, content signature, size, the 24 h window); the client o
 - Images: thumbnail, tap opens the viewer (zoom, download). Audio: player, bytes fetched on first
   play. Documents/video: file chip with name and size, tap downloads.
 - States: import pending ("Baixando mídia…") and failed ("Mídia indisponível") from
-  `CnmMediaImportState`; the driver's fallback label is hidden when the media is shown. An attendant's
-  caption stays visible.
+  `CnmMediaImportState`; antivirus scan pending ("Verificando antivírus…", spinner, no preview or
+  download) and infected ("Arquivo bloqueado pelo antivírus", warning style, no download) from
+  `CnmMediaScanState` (`clean`, `skipped` and `null` render normally). Proxy answers
+  `409 FILE_SCAN_PENDING` and `422 FILE_SCAN_INFECTED` map to the same states. The driver's
+  fallback label is hidden when the media or scan state is shown; an attendant's caption stays
+  visible.
 
 ## Known gaps
 
 - Safari before 18.4 cannot play Ogg/Opus in `<audio>`: the player reports it; the file can be
   downloaded.
-- No antivirus (C5); no webchat visitor upload (out of C5).
+- No webchat visitor upload (out of C5).
