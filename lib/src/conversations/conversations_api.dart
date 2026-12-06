@@ -55,20 +55,32 @@ class ConversationsApi {
   }
 
   /// Sends a reply (`text`) or an internal note (`note`). The same [clientMessageId] on a retry
-  /// returns the stored message: the channel is never dispatched twice.
-  Future<void> sendMessage(
+  /// returns the stored message: the channel is never dispatched twice. Queued offline messages
+  /// also carry [offlineGrantId] and [clientQueuedAt] (ISO 8601 UTC).
+  Future<MessageItem?> sendMessage(
     String uuid, {
     required bool note,
     required String body,
     required String clientMessageId,
-  }) => client.post(
-    'conversations/$uuid/messages',
-    body: {
-      'kind': note ? 'note' : 'text',
-      'body': body,
-      'clientMessageId': clientMessageId,
-    },
-  );
+    String? offlineGrantId,
+    DateTime? clientQueuedAt,
+    bool retry = true,
+  }) async {
+    final response = await client.post(
+      'conversations/$uuid/messages',
+      body: {
+        'kind': note ? 'note' : 'text',
+        'body': body,
+        'clientMessageId': clientMessageId,
+        'offlineGrantId': ?offlineGrantId,
+        if (clientQueuedAt != null)
+          'clientQueuedAt': clientQueuedAt.toUtc().toIso8601String(),
+      },
+      retry: retry,
+    );
+    final data = dataOf(response);
+    return MessageItem.fromJson(data?['message'] ?? data);
+  }
 
   /// `POST /conversations/:uuid/attachments`: stores the file and returns its `CnmMediaJson`. It
   /// does not create the message; [sendMedia] does. Voice notes pass `voice=1` and `durationMs`.

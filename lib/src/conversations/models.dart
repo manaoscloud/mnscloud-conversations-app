@@ -112,6 +112,7 @@ class ConversationItem {
     this.crmLeadName,
     this.offerExpiresAt,
     this.assigneePresence,
+    this.rawJson,
   });
 
   final String uuid;
@@ -152,6 +153,9 @@ class ConversationItem {
 
   /// `AssigneePresence`: `CvpStatus` of the assignee (available, busy, away, offline) or null.
   final String? assigneePresence;
+
+  /// Original API row map when parsed from JSON (stored verbatim in the encrypted offline cache).
+  final Map<String, Object?>? rawJson;
 
   ChannelGroup get channel => channelGroupOf(channelKind);
 
@@ -219,8 +223,54 @@ class ConversationItem {
       crmLeadName: _text(json, 'CrmLeadName'),
       offerExpiresAt: _time(json, 'OfferExpiresAt'),
       assigneePresence: _text(json, 'AssigneePresence'),
+      rawJson: {
+        for (final entry in json.entries) entry.key.toString(): entry.value,
+      },
     );
   }
+
+  /// Row map in the list API's format (exact [rawJson] when available, reconstructed otherwise).
+  Map<String, Object?> toJson() =>
+      rawJson ??
+      {
+        'CnvUUID': uuid,
+        if (channelName != null) 'ChannelName': channelName,
+        if (channelKind != null) 'ChannelKind': channelKind,
+        if (accountUuid != null) 'ConversationAccountCvaUUID': accountUuid,
+        if (accountName != null) 'AccountName': accountName,
+        if (contactName != null) 'ContactName': contactName,
+        if (contactPhone != null) 'ContactPhone': contactPhone,
+        if (contactEmail != null) 'ContactEmail': contactEmail,
+        if (contactExternalId != null) 'ContactExternalId': contactExternalId,
+        if (lastMessage != null) 'LastMessage': lastMessage,
+        'MyUnreadCount': unreadCount,
+        'CnvUnreadCount': unreadCount,
+        'CnvState': state.name,
+        'CnvPriority': priority.name,
+        if (assignedUserUuid != null) 'AssignedUserUsrUUID': assignedUserUuid,
+        if (assignedName != null) 'AssignedName': assignedName,
+        if (teamUuid != null) 'SupportTeamStmUUID': teamUuid,
+        if (lastMessageAt != null)
+          'CnvLastMessageAt': lastMessageAt!.toUtc().toIso8601String(),
+        if (subject != null) 'CnvSubject': subject,
+        if (serviceWindowEndsAt != null)
+          'CnvServiceWindowEndsAt': serviceWindowEndsAt!
+              .toUtc()
+              .toIso8601String(),
+        if (windowOpen != null) 'WindowOpen': windowOpen,
+        if (snoozedUntil != null)
+          'CnvSnoozedUntil': snoozedUntil!.toUtc().toIso8601String(),
+        if (revision != null) 'CnvRevision': revision,
+        if (customerUuid != null) 'RegCustomerRcuUUID': customerUuid,
+        if (customerName != null) 'CustomerName': customerName,
+        if (crmContactUuid != null) 'CrmContactCcoUUID': crmContactUuid,
+        if (crmContactName != null) 'CrmContactName': crmContactName,
+        if (crmLeadUuid != null) 'CrmLeadCleUUID': crmLeadUuid,
+        if (crmLeadName != null) 'CrmLeadName': crmLeadName,
+        if (offerExpiresAt != null)
+          'OfferExpiresAt': offerExpiresAt!.toUtc().toIso8601String(),
+        if (assigneePresence != null) 'AssigneePresence': assigneePresence,
+      };
 
   ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) =>
       ConversationItem(
@@ -284,6 +334,8 @@ class MessageItem {
     this.media,
     this.importState = 'none',
     this.mediaScanState,
+    this.clientMessageId,
+    this.rawJson,
   });
 
   final String uuid;
@@ -305,6 +357,12 @@ class MessageItem {
   /// `CnmMediaScanState`: pending, clean, infected, unavailable, skipped, or null (legacy / non-media, treated
   /// as clean for display).
   final String? mediaScanState;
+
+  /// `CnmClientMessageId`: idempotency key sent by the client, used to dedupe outbox bubbles.
+  final String? clientMessageId;
+
+  /// Original API row map when parsed from JSON (stored in the encrypted offline cache).
+  final Map<String, Object?>? rawJson;
 
   bool get isNote => direction == MessageDirection.internal || kind == 'note';
 
@@ -355,8 +413,31 @@ class MessageItem {
       media: MediaInfo.fromJson(json['CnmMediaJson']),
       importState: _text(json, 'CnmMediaImportState') ?? 'none',
       mediaScanState: _text(json, 'CnmMediaScanState'),
+      clientMessageId:
+          _text(json, 'CnmClientMessageId') ?? _text(json, 'clientMessageId'),
+      rawJson: {
+        for (final entry in json.entries) entry.key.toString(): entry.value,
+      },
     );
   }
+
+  Map<String, Object?> toJson() =>
+      rawJson ??
+      {
+        'CnmUUID': uuid,
+        'CnmBody': body,
+        'CnmDirection': direction.name,
+        'CnmDelivery': delivery.name,
+        if (sentAt != null) 'CnmSentAt': sentAt!.toUtc().toIso8601String(),
+        if (authorType != null) 'CnmAuthorType': authorType,
+        if (authorName != null) 'AuthorName': authorName,
+        if (kind != null) 'CnmKind': kind,
+        if (error != null) 'CnmError': error,
+        if (media != null) 'CnmMediaJson': media!.toJson(),
+        'CnmMediaImportState': importState,
+        if (mediaScanState != null) 'CnmMediaScanState': mediaScanState,
+        if (clientMessageId != null) 'CnmClientMessageId': clientMessageId,
+      };
 }
 
 const mediaKinds = {'image', 'audio', 'video', 'document'};

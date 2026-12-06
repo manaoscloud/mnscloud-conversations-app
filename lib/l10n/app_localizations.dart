@@ -1335,6 +1335,330 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Security check unavailable, try again.'**
   String get noticeScanUnavailable;
+
+  /// No description provided for @offlineBannerSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline · synced at {time}'**
+  String offlineBannerSynced(Object time);
+
+  /// No description provided for @offlineBannerNoSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline'**
+  String get offlineBannerNoSync;
+
+  /// No description provided for @offlineOldData.
+  ///
+  /// In en, this message translates to:
+  /// **'Old data'**
+  String get offlineOldData;
+
+  /// No description provided for @offlineDisabledByAdmin.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode disabled by the administrator'**
+  String get offlineDisabledByAdmin;
+
+  /// No description provided for @offlineGrantExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline grant expired. Reconnect to view conversations and send messages.'**
+  String get offlineGrantExpired;
+
+  /// No description provided for @offlineGrantRevokedNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline grant revoked. Cached conversations and drafts were cleared.'**
+  String get offlineGrantRevokedNotice;
+
+  /// No description provided for @offlineActionDisabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Requires connection'**
+  String get offlineActionDisabled;
+
+  /// No description provided for @outboxQueued.
+  ///
+  /// In en, this message translates to:
+  /// **'Queued'**
+  String get outboxQueued;
+
+  /// No description provided for @outboxSending.
+  ///
+  /// In en, this message translates to:
+  /// **'Sending'**
+  String get outboxSending;
+
+  /// No description provided for @outboxSent.
+  ///
+  /// In en, this message translates to:
+  /// **'Sent'**
+  String get outboxSent;
+
+  /// No description provided for @outboxFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed'**
+  String get outboxFailed;
+
+  /// No description provided for @outboxRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected'**
+  String get outboxRejected;
+
+  /// No description provided for @outboxWindowClosedReason.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp 24 h window expired — not sent'**
+  String get outboxWindowClosedReason;
+
+  /// No description provided for @outboxSendAsNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Send as note'**
+  String get outboxSendAsNote;
+
+  /// No description provided for @outboxDismiss.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get outboxDismiss;
+
+  /// No description provided for @outboxRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get outboxRetry;
+
+  /// No description provided for @noticeOutboxFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Outbox is full (limit {max}). Reconnect before queuing more messages.'**
+  String noticeOutboxFull(int max);
+
+  /// No description provided for @outboxReasonGrantRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline grant revoked'**
+  String get outboxReasonGrantRevoked;
+
+  /// No description provided for @outboxReasonGrantExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline grant expired'**
+  String get outboxReasonGrantExpired;
+
+  /// No description provided for @outboxReasonGrantInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline grant invalid'**
+  String get outboxReasonGrantInvalid;
+
+  /// No description provided for @outboxReasonForbidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Not allowed to send in this conversation'**
+  String get outboxReasonForbidden;
+
+  /// No description provided for @outboxReasonNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation not found'**
+  String get outboxReasonNotFound;
+
+  /// No description provided for @outboxReasonGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected by the server'**
+  String get outboxReasonGeneric;
+
+  /// No description provided for @signOutUnsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign out with unsent messages?'**
+  String get signOutUnsentTitle;
+
+  /// No description provided for @signOutUnsentMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unsent message will be discarded} other{{count} unsent messages will be discarded}}'**
+  String signOutUnsentMessage(int count);
+
+  /// No description provided for @offlineDevicesMenu.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline devices'**
+  String get offlineDevicesMenu;
+
+  /// No description provided for @offlineDevicesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline devices'**
+  String get offlineDevicesTitle;
+
+  /// No description provided for @offlineTabMine.
+  ///
+  /// In en, this message translates to:
+  /// **'My devices'**
+  String get offlineTabMine;
+
+  /// No description provided for @offlineTabAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All devices'**
+  String get offlineTabAll;
+
+  /// No description provided for @offlineTabPolicy.
+  ///
+  /// In en, this message translates to:
+  /// **'Policy'**
+  String get offlineTabPolicy;
+
+  /// No description provided for @offlineThisDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'This device'**
+  String get offlineThisDevice;
+
+  /// No description provided for @offlineNoGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'No offline devices registered.'**
+  String get offlineNoGrants;
+
+  /// No description provided for @offlineGrantStateActive.
+  ///
+  /// In en, this message translates to:
+  /// **'Active'**
+  String get offlineGrantStateActive;
+
+  /// No description provided for @offlineGrantStateExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'Expired'**
+  String get offlineGrantStateExpired;
+
+  /// No description provided for @offlineGrantStateRevoked.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoked'**
+  String get offlineGrantStateRevoked;
+
+  /// No description provided for @offlineGrantIssued.
+  ///
+  /// In en, this message translates to:
+  /// **'Issued: {time}'**
+  String offlineGrantIssued(Object time);
+
+  /// No description provided for @offlineGrantExpires.
+  ///
+  /// In en, this message translates to:
+  /// **'Expires: {time}'**
+  String offlineGrantExpires(Object time);
+
+  /// No description provided for @offlineGrantLastSeen.
+  ///
+  /// In en, this message translates to:
+  /// **'Last seen: {time}'**
+  String offlineGrantLastSeen(Object time);
+
+  /// No description provided for @offlineGrantRejected.
+  ///
+  /// In en, this message translates to:
+  /// **'Rejected: {count}'**
+  String offlineGrantRejected(int count);
+
+  /// No description provided for @offlineGrantRevoke.
+  ///
+  /// In en, this message translates to:
+  /// **'Revoke'**
+  String get offlineGrantRevoke;
+
+  /// No description provided for @offlineGrantRevokeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not revoke the device.'**
+  String get offlineGrantRevokeFailed;
+
+  /// No description provided for @offlineSearchGrants.
+  ///
+  /// In en, this message translates to:
+  /// **'Search by user or device'**
+  String get offlineSearchGrants;
+
+  /// No description provided for @offlineLoadFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not load offline devices.'**
+  String get offlineLoadFailed;
+
+  /// No description provided for @offlinePolicyEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow offline mode'**
+  String get offlinePolicyEnabled;
+
+  /// No description provided for @offlinePolicyEnabledHelp.
+  ///
+  /// In en, this message translates to:
+  /// **'Disabling revokes every active offline grant of this environment.'**
+  String get offlinePolicyEnabledHelp;
+
+  /// No description provided for @offlinePolicyMaxConversations.
+  ///
+  /// In en, this message translates to:
+  /// **'Max cached conversations (1–200)'**
+  String get offlinePolicyMaxConversations;
+
+  /// No description provided for @offlinePolicyMaxMessages.
+  ///
+  /// In en, this message translates to:
+  /// **'Max messages per conversation (10–500)'**
+  String get offlinePolicyMaxMessages;
+
+  /// No description provided for @offlinePolicyGrantHours.
+  ///
+  /// In en, this message translates to:
+  /// **'Grant validity in hours (1–720)'**
+  String get offlinePolicyGrantHours;
+
+  /// No description provided for @offlinePolicyOutboxMax.
+  ///
+  /// In en, this message translates to:
+  /// **'Max queued outbox items (1–200)'**
+  String get offlinePolicyOutboxMax;
+
+  /// No description provided for @offlinePolicySave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save policy'**
+  String get offlinePolicySave;
+
+  /// No description provided for @offlinePolicySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline policy saved.'**
+  String get offlinePolicySaved;
+
+  /// No description provided for @offlinePolicyInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Check the limits entered.'**
+  String get offlinePolicyInvalid;
+
+  /// No description provided for @offlinePolicyConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The policy changed elsewhere. Current values were reloaded.'**
+  String get offlinePolicyConflict;
+
+  /// No description provided for @offlinePolicySaveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not save the policy.'**
+  String get offlinePolicySaveFailed;
 }
 
 class _AppLocalizationsDelegate

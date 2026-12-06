@@ -666,4 +666,195 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get noticeScanUnavailable => 'Security check unavailable, try again.';
+
+  @override
+  String offlineBannerSynced(Object time) {
+    return 'Offline · synced at $time';
+  }
+
+  @override
+  String get offlineBannerNoSync => 'Offline';
+
+  @override
+  String get offlineOldData => 'Old data';
+
+  @override
+  String get offlineDisabledByAdmin =>
+      'Offline mode disabled by the administrator';
+
+  @override
+  String get offlineGrantExpired =>
+      'Offline grant expired. Reconnect to view conversations and send messages.';
+
+  @override
+  String get offlineGrantRevokedNotice =>
+      'Offline grant revoked. Cached conversations and drafts were cleared.';
+
+  @override
+  String get offlineActionDisabled => 'Requires connection';
+
+  @override
+  String get outboxQueued => 'Queued';
+
+  @override
+  String get outboxSending => 'Sending';
+
+  @override
+  String get outboxSent => 'Sent';
+
+  @override
+  String get outboxFailed => 'Failed';
+
+  @override
+  String get outboxRejected => 'Rejected';
+
+  @override
+  String get outboxWindowClosedReason =>
+      'WhatsApp 24 h window expired — not sent';
+
+  @override
+  String get outboxSendAsNote => 'Send as note';
+
+  @override
+  String get outboxDismiss => 'Discard';
+
+  @override
+  String get outboxRetry => 'Retry';
+
+  @override
+  String noticeOutboxFull(int max) {
+    return 'Outbox is full (limit $max). Reconnect before queuing more messages.';
+  }
+
+  @override
+  String get outboxReasonGrantRevoked => 'Offline grant revoked';
+
+  @override
+  String get outboxReasonGrantExpired => 'Offline grant expired';
+
+  @override
+  String get outboxReasonGrantInvalid => 'Offline grant invalid';
+
+  @override
+  String get outboxReasonForbidden =>
+      'Not allowed to send in this conversation';
+
+  @override
+  String get outboxReasonNotFound => 'Conversation not found';
+
+  @override
+  String get outboxReasonGeneric => 'Rejected by the server';
+
+  @override
+  String get signOutUnsentTitle => 'Sign out with unsent messages?';
+
+  @override
+  String signOutUnsentMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count unsent messages will be discarded',
+      one: '1 unsent message will be discarded',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get offlineDevicesMenu => 'Offline devices';
+
+  @override
+  String get offlineDevicesTitle => 'Offline devices';
+
+  @override
+  String get offlineTabMine => 'My devices';
+
+  @override
+  String get offlineTabAll => 'All devices';
+
+  @override
+  String get offlineTabPolicy => 'Policy';
+
+  @override
+  String get offlineThisDevice => 'This device';
+
+  @override
+  String get offlineNoGrants => 'No offline devices registered.';
+
+  @override
+  String get offlineGrantStateActive => 'Active';
+
+  @override
+  String get offlineGrantStateExpired => 'Expired';
+
+  @override
+  String get offlineGrantStateRevoked => 'Revoked';
+
+  @override
+  String offlineGrantIssued(Object time) {
+    return 'Issued: $time';
+  }
+
+  @override
+  String offlineGrantExpires(Object time) {
+    return 'Expires: $time';
+  }
+
+  @override
+  String offlineGrantLastSeen(Object time) {
+    return 'Last seen: $time';
+  }
+
+  @override
+  String offlineGrantRejected(int count) {
+    return 'Rejected: $count';
+  }
+
+  @override
+  String get offlineGrantRevoke => 'Revoke';
+
+  @override
+  String get offlineGrantRevokeFailed => 'Could not revoke the device.';
+
+  @override
+  String get offlineSearchGrants => 'Search by user or device';
+
+  @override
+  String get offlineLoadFailed => 'Could not load offline devices.';
+
+  @override
+  String get offlinePolicyEnabled => 'Allow offline mode';
+
+  @override
+  String get offlinePolicyEnabledHelp =>
+      'Disabling revokes every active offline grant of this environment.';
+
+  @override
+  String get offlinePolicyMaxConversations =>
+      'Max cached conversations (1–200)';
+
+  @override
+  String get offlinePolicyMaxMessages =>
+      'Max messages per conversation (10–500)';
+
+  @override
+  String get offlinePolicyGrantHours => 'Grant validity in hours (1–720)';
+
+  @override
+  String get offlinePolicyOutboxMax => 'Max queued outbox items (1–200)';
+
+  @override
+  String get offlinePolicySave => 'Save policy';
+
+  @override
+  String get offlinePolicySaved => 'Offline policy saved.';
+
+  @override
+  String get offlinePolicyInvalid => 'Check the limits entered.';
+
+  @override
+  String get offlinePolicyConflict =>
+      'The policy changed elsewhere. Current values were reloaded.';
+
+  @override
+  String get offlinePolicySaveFailed => 'Could not save the policy.';
 }

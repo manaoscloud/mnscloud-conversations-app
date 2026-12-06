@@ -678,4 +678,198 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get noticeScanUnavailable =>
       'Verificación de seguridad no disponible, inténtalo de nuevo.';
+
+  @override
+  String offlineBannerSynced(Object time) {
+    return 'Sin conexión · sincronizado a las $time';
+  }
+
+  @override
+  String get offlineBannerNoSync => 'Sin conexión';
+
+  @override
+  String get offlineOldData => 'Datos antiguos';
+
+  @override
+  String get offlineDisabledByAdmin =>
+      'Modo sin conexión desactivado por el administrador';
+
+  @override
+  String get offlineGrantExpired =>
+      'Autorización sin conexión expirada. Conéctate para ver conversaciones y enviar mensajes.';
+
+  @override
+  String get offlineGrantRevokedNotice =>
+      'Autorización sin conexión revocada. Se limpiaron la caché local y los borradores.';
+
+  @override
+  String get offlineActionDisabled => 'Requiere conexión';
+
+  @override
+  String get outboxQueued => 'En cola';
+
+  @override
+  String get outboxSending => 'Enviando';
+
+  @override
+  String get outboxSent => 'Enviado';
+
+  @override
+  String get outboxFailed => 'Falló';
+
+  @override
+  String get outboxRejected => 'Rechazado';
+
+  @override
+  String get outboxWindowClosedReason =>
+      'Ventana de 24 h de WhatsApp expirada — no enviada';
+
+  @override
+  String get outboxSendAsNote => 'Enviar como nota';
+
+  @override
+  String get outboxDismiss => 'Descartar';
+
+  @override
+  String get outboxRetry => 'Reintentar';
+
+  @override
+  String noticeOutboxFull(int max) {
+    return 'Cola de envío llena (límite $max). Conéctate antes de encolar más mensajes.';
+  }
+
+  @override
+  String get outboxReasonGrantRevoked => 'Autorización sin conexión revocada';
+
+  @override
+  String get outboxReasonGrantExpired => 'Autorización sin conexión expirada';
+
+  @override
+  String get outboxReasonGrantInvalid => 'Autorización sin conexión inválida';
+
+  @override
+  String get outboxReasonForbidden =>
+      'Sin permiso para enviar en esta conversación';
+
+  @override
+  String get outboxReasonNotFound => 'Conversación no encontrada';
+
+  @override
+  String get outboxReasonGeneric => 'Rechazado por el servidor';
+
+  @override
+  String get signOutUnsentTitle => '¿Salir con mensajes sin enviar?';
+
+  @override
+  String signOutUnsentMessage(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count mensajes sin enviar se descartarán',
+      one: '1 mensaje sin enviar se descartará',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get offlineDevicesMenu => 'Dispositivos sin conexión';
+
+  @override
+  String get offlineDevicesTitle => 'Dispositivos sin conexión';
+
+  @override
+  String get offlineTabMine => 'Mis dispositivos';
+
+  @override
+  String get offlineTabAll => 'Todos los dispositivos';
+
+  @override
+  String get offlineTabPolicy => 'Política';
+
+  @override
+  String get offlineThisDevice => 'Este dispositivo';
+
+  @override
+  String get offlineNoGrants => 'No hay dispositivos sin conexión registrados.';
+
+  @override
+  String get offlineGrantStateActive => 'Activo';
+
+  @override
+  String get offlineGrantStateExpired => 'Expirado';
+
+  @override
+  String get offlineGrantStateRevoked => 'Revocado';
+
+  @override
+  String offlineGrantIssued(Object time) {
+    return 'Emitido: $time';
+  }
+
+  @override
+  String offlineGrantExpires(Object time) {
+    return 'Expira: $time';
+  }
+
+  @override
+  String offlineGrantLastSeen(Object time) {
+    return 'Último acceso: $time';
+  }
+
+  @override
+  String offlineGrantRejected(int count) {
+    return 'Rechazados: $count';
+  }
+
+  @override
+  String get offlineGrantRevoke => 'Revocar';
+
+  @override
+  String get offlineGrantRevokeFailed => 'No se pudo revocar el dispositivo.';
+
+  @override
+  String get offlineSearchGrants => 'Buscar por usuario o dispositivo';
+
+  @override
+  String get offlineLoadFailed =>
+      'No se pudieron cargar los dispositivos sin conexión.';
+
+  @override
+  String get offlinePolicyEnabled => 'Permitir modo sin conexión';
+
+  @override
+  String get offlinePolicyEnabledHelp =>
+      'Desactivar revoca todas las autorizaciones activas de este entorno.';
+
+  @override
+  String get offlinePolicyMaxConversations =>
+      'Máximo de conversaciones en caché (1–200)';
+
+  @override
+  String get offlinePolicyMaxMessages =>
+      'Máximo de mensajes por conversación (10–500)';
+
+  @override
+  String get offlinePolicyGrantHours =>
+      'Validez de la autorización en horas (1–720)';
+
+  @override
+  String get offlinePolicyOutboxMax =>
+      'Máximo de elementos en la cola de envío (1–200)';
+
+  @override
+  String get offlinePolicySave => 'Guardar política';
+
+  @override
+  String get offlinePolicySaved => 'Política sin conexión guardada.';
+
+  @override
+  String get offlinePolicyInvalid => 'Verifica los límites ingresados.';
+
+  @override
+  String get offlinePolicyConflict =>
+      'La política cambió en otro lugar. Se recargaron los valores actuales.';
+
+  @override
+  String get offlinePolicySaveFailed => 'No se pudo guardar la política.';
 }

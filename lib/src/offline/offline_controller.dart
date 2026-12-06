@@ -1,0 +1,778 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+
+import '../conversations/conversations_api.dart';
+import '../conversations/models.dart';
+import '../core/api_client.dart';
+import '../core/browser.dart' as browser;
+import '../core/ids.dart';
+import '../pwa/pwa.dart';
+import 'offline_api.dart';
+import 'offline_database.dart';
+import 'offline_database_name.dart';
+import 'offline_models.dart';
+import 'offline_storage.dart';
+import 'outbox_lock.dart';
+
+const _windowClosedCode = 'CONVERSATION_WINDOW_CLOSED';
+const _clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
+
+/// Derives a concise, non-sensitive browser/device label (max 120 chars) from the user agent.
+String deriveDeviceLabel([String? userAgent]) {
+  final ua = (userAgent ?? browser.userAgent()).trim();
+  if (ua.isEmpty) return 'Web';
+  String browserName = 'Browser';
+  if (ua.contains('Edg/')) {
+    browserName = 'Edge';
+  } else if (ua.contains('Firefox/')) {
+    browserName = 'Firefox';
+  } else if (ua.contains('Chrome/') && !ua.contains('Chromium/')) {
+    browserName = 'Chrome';
+  } else if (ua.contains('Safari/') && !ua.contains('Chrome/')) {
+    browserName = 'Safari';
+  }
+  String osName = '';
+  if (ua.contains('Android')) {
+    osName = 'Android';
+  } else if (ua.contains('iPhone') || ua.contains('iPad')) {
+    osName = 'iOS';
+  } else if (ua.contains('Windows')) {
+    osName = 'Windows';
+  } else if (ua.contains('Mac OS X') || ua.contains('Macintosh')) {
+    osName = 'macOS';
+  } else if (ua.contains('Linux')) {
+    osName = 'Linux';
+  }
+  final label = osName.isEmpty ? browserName : '$browserName ($osName)';
+  return label.length <= 120 ? label : label.substring(0, 120);
+}
+
+/// Manages the encrypted offline database, grant lifecycle, cached conversations/messages,
+/// persisted drafts and single-writer outbox flushing for one `(userUuid, environmentUuid)` pair.
+class OfflineController extends ChangeNotifier {
+  static DateTime _defaultNow() => DateTime.now().toUtc();
+
+  OfflineController({
+    required this.userUuid,
+    required this.environmentUuid,
+    required this.offlineApi,
+    required this.conversationsApi,
+    OfflineStorageBackend? backend,
+    DateTime Function()? now,
+    bool Function()? isBrowserOnline,
+    void Function() Function(void Function(bool online))? listenOnline,
+    void Function() Function(void Function(bool visible))? listenVisibility,
+    Future<void> Function()? persistStorage,
+    String Function()? deviceLabel,
+    this.flushInterval = const Duration(seconds: 30),
+    this.enablePeriodicFlush = true,
+  }) : _backend = backend ?? defaultOfflineStorageBackend(),
+       _now = now ?? _defaultNow,
+       _isBrowserOnline = isBrowserOnline ?? browser.isOnline,
+       _listenOnline = listenOnline ?? browser.listenOnline,
+       _listenVisibility = listenVisibility ?? browser.listenVisibility,
+       _persistStorage = persistStorage ?? pwaPersistStorage,
+       _deviceLabel = deviceLabel ?? deriveDeviceLabel,
+       dbName = offlineDatabaseName(userUuid, environmentUuid) {
+    _browserOnline = _isBrowserOnline();
+  }
+
+  final String userUuid;
+  final String environmentUuid;
+  final OfflineApi offlineApi;
+  final ConversationsApi conversationsApi;
+  final OfflineStorageBackend _backend;
+  final DateTime Function() _now;
+  final bool Function() _isBrowserOnline;
+  final void Function() Function(void Function(bool online)) _listenOnline;
+  final void Function() Function(void Function(bool visible)) _listenVisibility;
+  final Future<void> Function() _persistStorage;
+  final String Function() _deviceLabel;
+  final Duration flushInterval;
+  final bool enablePeriodicFlush;
+
+  /// `mnscloud-conversations-<16-hex>` for this `(user, environment)`.
+  final String dbName;
+
+  /// Invoked when an outbox item succeeds (200 duplicate or 201) so the inbox can reload the
+  /// conversation and reconcile the server message.
+  Future<void> Function(String conversationUuid)? onMessageSent;
+
+  /// Invoked when cache/drafts are wiped (revocation or admin disable) so the inbox refreshes.
+  void Function()? onCacheWiped;
+
+  OfflineDatabase? _db;
+  Future<void>? _startFuture;
+  bool _ready = false;
+  bool _disposed = false;
+  bool _flushing = false;
+  bool _browserOnline = true;
+  bool _networkOffline = false;
+  bool _offlineDisabledByAdmin = false;
+  bool _grantRevokedNotice = false;
+  bool _lockedForAuth = false;
+
+  String? _deviceId;
+  OfflineGrant? _grant;
+  OfflinePolicy _policy = const OfflinePolicy();
+  DateTime? _syncedAt;
+
+  Timer? _flushTimer;
+  void Function()? _stopOnline;
+  void Function()? _stopVisibility;
+
+  bool get ready => _ready;
+  OfflineDatabase? get database => _db;
+  String? get deviceId => _deviceId;
+  OfflineGrant? get grant => _grant;
+  OfflinePolicy get policy => _policy;
+  DateTime? get syncedAt => _syncedAt;
+
+  bool get isOffline => !_browserOnline || _networkOffline;
+  bool get offlineDisabledByAdmin => _offlineDisabledByAdmin;
+  bool get grantRevokedNotice => _grantRevokedNotice;
+  bool get isLockedForAuth => _lockedForAuth;
+
+  /// True when the local grant exists and its `expiresAt` has passed.
+  bool get isGrantExpired =>
+      _grant != null && _grant!.isExpiredAt(_now().toUtc());
+
+  /// Cached content is shown and new queued items are accepted only while an active, unexpired
+  /// grant exists and the tenant has not disabled offline mode.
+  bool get canUseOfflineCache =>
+      _ready && !_offlineDisabledByAdmin && _grant != null && !isGrantExpired;
+
+  bool get canQueueOffline => canUseOfflineCache;
+
+  /// Flags cached data older than 1 hour (or from a prior day) in the offline banner.
+  bool get isSyncedDataOld {
+    final at = _syncedAt;
+    if (at == null) return false;
+    final now = _now().toUtc();
+    return now.difference(at.toUtc()) >= const Duration(hours: 1);
+  }
+
+  int get unsentOutboxCount => _db?.unsentOutboxCount() ?? 0;
+
+  List<OutboxItem> get allOutbox => _db?.readOutbox() ?? const [];
+
+  List<OutboxItem> outboxFor(String conversationUuid) =>
+      _db?.readOutbox(conversationUuid: conversationUuid) ?? const [];
+
+  /// Exponential backoff per item, capped at 5 minutes (5s, 10s, 20s, 40s, 80s, 160s, 300s).
+  static Duration backoffForAttempt(int attempt) {
+    if (attempt <= 0) return const Duration(seconds: 5);
+    final shift = attempt - 1 > 6 ? 6 : attempt - 1;
+    final seconds = 5 * (1 << shift);
+    return seconds >= 300
+        ? const Duration(minutes: 5)
+        : Duration(seconds: seconds);
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  /// Opens the encrypted database, recovers interrupted sends, attaches connectivity/visibility
+  /// listeners, issues/renews the offline grant and flushes any pending outbox items.
+  Future<void> start() => _startFuture ??= _init();
+
+  Future<void> _init() async {
+    try {
+      final db = await OfflineDatabase.open(
+        userUuid: userUuid,
+        environmentUuid: environmentUuid,
+        backend: _backend,
+      );
+      if (_disposed) {
+        db.close();
+        return;
+      }
+      _db = db;
+      _deviceId = await _backend.getOrCreateDeviceId();
+      await db.recoverSendingItems();
+      final meta = db.readMeta();
+      _grant = meta.grant;
+      if (meta.policy != null) _policy = meta.policy!;
+      _syncedAt = meta.syncedAt;
+      _ready = true;
+      notifyListeners();
+
+      // Best-effort storage persistence request (PWA standard section 4).
+      unawaited(_persistStorage());
+
+      _stopOnline = _listenOnline(_handleOnlineChanged);
+      _stopVisibility = _listenVisibility((visible) {
+        if (visible) unawaited(handleVisibilityVisible());
+      });
+      if (enablePeriodicFlush) {
+        _flushTimer = Timer.periodic(flushInterval, (_) {
+          if (!isOffline && !_lockedForAuth) {
+            unawaited(_periodicTick());
+          }
+        });
+      }
+
+      if (!isOffline) {
+        await syncGrant();
+        await flushOutbox();
+      }
+    } catch (_) {
+      // If browser storage is completely blocked, the app stays online-only without crashing.
+      _ready = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _periodicTick() async {
+    await syncGrant();
+    await flushOutbox();
+  }
+
+  void _handleOnlineChanged(bool online) {
+    _browserOnline = online;
+    if (!online) {
+      notifyListeners();
+      return;
+    }
+    _networkOffline = false;
+    notifyListeners();
+    unawaited(_onRegainedConnection());
+  }
+
+  Future<void> _onRegainedConnection() async {
+    if (_disposed || !_ready) return;
+    await _db?.resetFailedBackoff();
+    await syncGrant();
+    await flushOutbox();
+  }
+
+  /// Called when the browser tab becomes visible again.
+  Future<void> handleVisibilityVisible() async {
+    if (_disposed || !_ready || isOffline) return;
+    await syncGrant();
+    await flushOutbox();
+  }
+
+  /// Records that a network call failed with status 0 (offline/timeout).
+  void markNetworkOffline() {
+    if (_networkOffline) return;
+    _networkOffline = true;
+    notifyListeners();
+  }
+
+  /// Records that an API call succeeded: restores online state and flushes queued items.
+  void markNetworkOnline() {
+    final wasOffline = _networkOffline || !_browserOnline;
+    _browserOnline = true;
+    _networkOffline = false;
+    if (wasOffline) {
+      notifyListeners();
+      unawaited(_onRegainedConnection());
+    }
+  }
+
+  void dismissGrantRevokedNotice() {
+    if (!_grantRevokedNotice) return;
+    _grantRevokedNotice = false;
+    notifyListeners();
+  }
+
+  // ---- Grant lifecycle ----------------------------------------------------------------------
+
+  /// Issues a new grant or renews the existing one when less than half its validity remains.
+  Future<void> syncGrant({bool force = false}) async {
+    final db = _db;
+    final id = _deviceId;
+    if (_disposed || !_ready || db == null || id == null || _lockedForAuth) {
+      return;
+    }
+    if (!_browserOnline && !force) return;
+
+    final current = _grant;
+    final needsIssue =
+        force ||
+        current == null ||
+        current.shouldRenewAt(_now(), policyGrantHours: _policy.grantHours);
+    if (!needsIssue) return;
+
+    try {
+      final result = await offlineApi.issueGrant(
+        deviceId: id,
+        deviceLabel: _deviceLabel(),
+      );
+      if (_disposed || db.isClosed) return;
+      _networkOffline = false;
+      _offlineDisabledByAdmin = false;
+
+      final prev = result.previous;
+      final localUuid = _grant?.uuid;
+      final revoked =
+          prev != null &&
+          prev.isRevoked &&
+          (localUuid == null ||
+              prev.uuid == localUuid ||
+              localUuid != result.grant.uuid);
+      if (revoked) {
+        await db.applyGrantRevocation(code: offlineGrantRevokedCode);
+        _syncedAt = null;
+        _grantRevokedNotice = true;
+        onCacheWiped?.call();
+      }
+
+      _grant = result.grant;
+      _policy = result.policy;
+      await db.saveGrantAndPolicy(result.grant, result.policy);
+      notifyListeners();
+    } on ApiException catch (error) {
+      if (_disposed) return;
+      if (error.code == offlineDisabledCode) {
+        await _handleOfflineDisabled();
+      } else if (error.isUnauthorized) {
+        _lockedForAuth = true;
+        notifyListeners();
+      } else if (error.isNetwork) {
+        markNetworkOffline();
+      }
+    }
+  }
+
+  /// Called when the user revokes this device's own grant from Settings › Dispositivos offline.
+  Future<void> handleLocalGrantRevoked() async {
+    final db = _db;
+    if (db == null || db.isClosed) return;
+    await db.applyGrantRevocation(code: offlineGrantRevokedCode);
+    await db.clearGrant();
+    _grant = null;
+    _syncedAt = null;
+    _grantRevokedNotice = true;
+    onCacheWiped?.call();
+    notifyListeners();
+  }
+
+  Future<void> _handleOfflineDisabled() async {
+    final db = _db;
+    _offlineDisabledByAdmin = true;
+    _grant = null;
+    _syncedAt = null;
+    _policy = _policy.copyWith(enabled: false);
+    if (db != null && !db.isClosed) {
+      await db.wipeContents();
+    }
+    onCacheWiped?.call();
+    notifyListeners();
+  }
+
+  // ---- Cache (conversations and messages) ---------------------------------------------------
+
+  Future<void> cacheConversations(List<ConversationItem> items) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) return;
+    final syncedAt = _now().toUtc();
+    await db.upsertConversations(
+      [for (final item in items) item.toJson()],
+      syncedAt: syncedAt,
+      maxConversations: _policy.maxConversations,
+    );
+    _syncedAt = syncedAt;
+    notifyListeners();
+  }
+
+  /// Cached conversations filtered locally for offline display. Returns empty when the grant is
+  /// expired or offline mode was disabled.
+  List<ConversationItem> readCachedConversations({
+    required InboxTab tab,
+    required String meUuid,
+    String? search,
+    String? accountUuid,
+  }) {
+    final db = _db;
+    if (!canUseOfflineCache || db == null || db.isClosed) return const [];
+    final all = db.readConversations();
+    final query = (search ?? '').trim().toLowerCase();
+    return [
+      for (final c in all)
+        if (_matchesFilter(
+          c,
+          tab: tab,
+          meUuid: meUuid,
+          searchLower: query,
+          accountUuid: accountUuid,
+        ))
+          c,
+    ];
+  }
+
+  static bool _matchesFilter(
+    ConversationItem c, {
+    required InboxTab tab,
+    required String meUuid,
+    required String searchLower,
+    required String? accountUuid,
+  }) {
+    if (tab == InboxTab.mine && c.assignedUserUuid != meUuid) return false;
+    if (tab == InboxTab.queue &&
+        (c.assignedUserUuid != null || c.state != ConversationState.open)) {
+      return false;
+    }
+    if (accountUuid != null &&
+        accountUuid.isNotEmpty &&
+        c.accountUuid != accountUuid) {
+      return false;
+    }
+    if (searchLower.isNotEmpty) {
+      final hay = [
+        c.contactName,
+        c.contactPhone,
+        c.contactEmail,
+        c.contactExternalId,
+        c.lastMessage,
+        c.subject,
+      ].whereType<String>().join(' ').toLowerCase();
+      if (!hay.contains(searchLower)) return false;
+    }
+    return true;
+  }
+
+  Future<void> cacheMessages(
+    String conversationUuid,
+    List<MessageItem> items,
+  ) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) return;
+    await db.upsertMessages(
+      conversationUuid,
+      [for (final item in items) item.toJson()],
+      maxMessages: _policy.maxMessagesPerConversation,
+    );
+  }
+
+  List<MessageItem> readCachedMessages(String conversationUuid) {
+    final db = _db;
+    if (!canUseOfflineCache || db == null || db.isClosed) return const [];
+    return db.readMessages(conversationUuid);
+  }
+
+  // ---- Drafts -------------------------------------------------------------------------------
+
+  String? readDraft(String conversationUuid) {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) {
+      return null;
+    }
+    return db.readDraft(conversationUuid);
+  }
+
+  Future<void> saveDraft(String conversationUuid, String body) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) return;
+    await db.saveDraft(conversationUuid, body, now: _now());
+  }
+
+  Future<void> deleteDraft(String conversationUuid) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed) return;
+    await db.deleteDraft(conversationUuid);
+  }
+
+  // ---- Outbox -------------------------------------------------------------------------------
+
+  /// Enqueues a reply (`text`) or internal note (`note`) and removes the conversation draft in
+  /// one transaction. Throws [OutboxFullException] when the outbox reached `policy.outboxMax`, or
+  /// [StateError] when no valid grant exists.
+  Future<OutboxItem> enqueue({
+    required String conversationUuid,
+    required bool note,
+    required String body,
+    String? clientMessageId,
+  }) async {
+    final db = _db;
+    final activeGrant = _grant;
+    if (!canQueueOffline || db == null || db.isClosed || activeGrant == null) {
+      throw StateError('Offline queueing is not permitted without a valid grant');
+    }
+    final item = OutboxItem(
+      clientMessageId: clientMessageId ?? newUuidV4(),
+      conversationUuid: conversationUuid,
+      kind: note ? 'note' : 'text',
+      body: body,
+      queuedAt: _now().toUtc(),
+      grantUuid: activeGrant.uuid,
+      state: OutboxState.queued,
+    );
+    await db.enqueueOutboxAndClearDraft(item, outboxMax: _policy.outboxMax);
+    notifyListeners();
+    if (!isOffline && !_lockedForAuth) {
+      unawaited(flushOutbox());
+    }
+    return item;
+  }
+
+  /// Flushes due outbox items under the cross-tab Web Lock `mnscloud-conversations-outbox-<db>`.
+  Future<void> flushOutbox() async {
+    if (_disposed ||
+        !_ready ||
+        _db == null ||
+        _db!.isClosed ||
+        _lockedForAuth ||
+        _offlineDisabledByAdmin ||
+        !_browserOnline ||
+        _flushing) {
+      return;
+    }
+    _flushing = true;
+    try {
+      await withOutboxLock(dbName, _flushLocked);
+    } finally {
+      _flushing = false;
+    }
+  }
+
+  Future<void> _flushLocked() async {
+    final db = _db;
+    if (_disposed ||
+        db == null ||
+        db.isClosed ||
+        _lockedForAuth ||
+        _offlineDisabledByAdmin) {
+      return;
+    }
+    final due = db.readDueOutbox(_now());
+    for (final item in due) {
+      if (_disposed || db.isClosed || _lockedForAuth || _offlineDisabledByAdmin) {
+        return;
+      }
+      await db.updateOutboxState(
+        item.clientMessageId,
+        state: OutboxState.sending,
+      );
+      notifyListeners();
+
+      try {
+        await conversationsApi.sendMessage(
+          item.conversationUuid,
+          note: item.isNote,
+          body: item.body,
+          clientMessageId: item.clientMessageId,
+          offlineGrantId: item.grantUuid,
+          clientQueuedAt: item.queuedAt,
+          retry: false,
+        );
+        if (_disposed || db.isClosed) return;
+        _networkOffline = false;
+        await db.updateOutboxState(
+          item.clientMessageId,
+          state: OutboxState.sent,
+          clearNextAttempt: true,
+          clearLastError: true,
+        );
+        notifyListeners();
+        final hook = onMessageSent;
+        if (hook != null) {
+          await hook(item.conversationUuid);
+        }
+      } on ApiException catch (error) {
+        if (_disposed || db.isClosed) return;
+        if (error.isUnauthorized) {
+          // 401 only locks flushing; keep items encrypted until the same user signs in again.
+          await db.updateOutboxState(
+            item.clientMessageId,
+            state: OutboxState.queued,
+          );
+          _lockedForAuth = true;
+          notifyListeners();
+          return;
+        }
+        if (error.code == offlineDisabledCode) {
+          await _handleOfflineDisabled();
+          return;
+        }
+        if (error.code == offlineGrantRevokedCode) {
+          await db.updateOutboxState(
+            item.clientMessageId,
+            state: OutboxState.rejected,
+            clearNextAttempt: true,
+            lastCode: offlineGrantRevokedCode,
+            lastMessage: error.message,
+          );
+          await db.applyGrantRevocation(
+            code: offlineGrantRevokedCode,
+            onlyGrantUuid: item.grantUuid,
+          );
+          if (_grant?.uuid == item.grantUuid) {
+            await db.clearGrant();
+            _grant = null;
+          }
+          _syncedAt = null;
+          _grantRevokedNotice = true;
+          onCacheWiped?.call();
+          notifyListeners();
+          continue;
+        }
+        if (_isDefinitiveRejection(error)) {
+          await db.updateOutboxState(
+            item.clientMessageId,
+            state: OutboxState.rejected,
+            clearNextAttempt: true,
+            lastCode: error.code ?? 'HTTP_${error.status}',
+            lastMessage: error.message,
+          );
+          notifyListeners();
+          continue;
+        }
+        // Retryable (0, 5xx, 408, 429): exponential backoff up to 5 minutes.
+        final attempts = item.attempts + 1;
+        final delay = backoffForAttempt(attempts);
+        await db.updateOutboxState(
+          item.clientMessageId,
+          state: OutboxState.failed,
+          attempts: attempts,
+          nextAttemptAt: _now().toUtc().add(delay),
+          lastCode: error.code ?? 'HTTP_${error.status}',
+          lastMessage: error.message,
+        );
+        if (error.isNetwork) {
+          _networkOffline = true;
+          notifyListeners();
+          return;
+        }
+        notifyListeners();
+      }
+    }
+  }
+
+  static bool _isDefinitiveRejection(ApiException error) {
+    final code = error.code;
+    if (code == _windowClosedCode ||
+        code == offlineGrantRevokedCode ||
+        code == offlineGrantExpiredCode ||
+        code == offlineGrantInvalidCode ||
+        code == authorInvalidCode ||
+        code == _clientMessageConflictCode) {
+      return true;
+    }
+    return error.status == 400 ||
+        error.status == 403 ||
+        error.status == 404 ||
+        error.status == 422;
+  }
+
+  /// Removes `sent` outbox items after the thread reloaded from the server (deduped by
+  /// `clientMessageId`, or any `sent` item once the conversation messages refreshed).
+  Future<void> reconcileThreadMessages(
+    String conversationUuid,
+    List<MessageItem> serverMessages,
+  ) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed) return;
+    final seenIds = <String>{
+      for (final m in serverMessages)
+        if (m.clientMessageId != null && m.clientMessageId!.isNotEmpty)
+          m.clientMessageId!,
+    };
+    if (seenIds.isNotEmpty) {
+      await db.pruneSentOutboxForConversation(
+        conversationUuid,
+        seenClientMessageIds: seenIds,
+      );
+    }
+    // Any remaining `sent` items for this conversation are cleared once the fresh thread arrived.
+    await db.pruneSentOutboxForConversation(conversationUuid);
+    notifyListeners();
+  }
+
+  Future<void> retryOutboxItem(String clientMessageId) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed) return;
+    await db.updateOutboxState(
+      clientMessageId,
+      state: OutboxState.queued,
+      clearNextAttempt: true,
+    );
+    notifyListeners();
+    await flushOutbox();
+  }
+
+  Future<void> dismissOutboxItem(String clientMessageId) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed) return;
+    await db.deleteOutboxItem(clientMessageId);
+    notifyListeners();
+  }
+
+  /// Converts a rejected reply (such as `CONVERSATION_WINDOW_CLOSED`) into a brand new internal
+  /// note outbox item with a new `clientMessageId` and removes the rejected reply.
+  Future<OutboxItem?> sendRejectedAsNote(String rejectedClientMessageId) async {
+    final db = _db;
+    if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) {
+      return null;
+    }
+    final items = db.readOutbox();
+    OutboxItem? rejected;
+    for (final item in items) {
+      if (item.clientMessageId == rejectedClientMessageId) {
+        rejected = item;
+        break;
+      }
+    }
+    if (rejected == null) return null;
+    final grantUuid = _grant?.uuid ?? rejected.grantUuid;
+    final note = OutboxItem(
+      clientMessageId: newUuidV4(),
+      conversationUuid: rejected.conversationUuid,
+      kind: 'note',
+      body: rejected.body,
+      queuedAt: _now().toUtc(),
+      grantUuid: grantUuid,
+      state: OutboxState.queued,
+    );
+    await db.convertRejectedToNote(
+      rejectedClientMessageId: rejectedClientMessageId,
+      noteItem: note,
+      outboxMax: _policy.outboxMax,
+    );
+    notifyListeners();
+    if (!isOffline && !_lockedForAuth) {
+      unawaited(flushOutbox());
+    }
+    return note;
+  }
+
+  // ---- Sign-out -----------------------------------------------------------------------------
+
+  /// Best-effort revokes the active grant, then wipes the database and deletes its wrapped key.
+  Future<void> prepareForSignOut() async {
+    final grantUuid = _grant?.uuid;
+    if (grantUuid != null && grantUuid.isNotEmpty) {
+      try {
+        await offlineApi.revokeGrant(grantUuid);
+      } catch (_) {
+        // Ignore network/API failure on sign-out revoke (best effort).
+      }
+    }
+    final db = _db;
+    _db = null;
+    _grant = null;
+    _syncedAt = null;
+    _ready = false;
+    if (db != null) {
+      await db.wipeAndClose(deleteKey: true);
+    } else {
+      await _backend.delete(dbName);
+      await _backend.deleteKey(dbName);
+    }
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _flushTimer?.cancel();
+    _stopOnline?.call();
+    _stopVisibility?.call();
+    _db?.close();
+    super.dispose();
+  }
+}

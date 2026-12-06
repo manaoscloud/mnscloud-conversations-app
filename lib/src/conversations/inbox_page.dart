@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../core/browser.dart' as browser;
+import '../offline/offline_widgets.dart';
 import 'contact_panel.dart';
 import 'conversation_list.dart';
 import 'inbox_controller.dart';
@@ -81,6 +82,9 @@ class _InboxPageState extends State<InboxPage> {
       InboxNotice.fileScanTooLarge => l.noticeFileScanTooLarge,
       InboxNotice.fileScanRejected => l.noticeFileScanRejected,
       InboxNotice.scanUnavailable => l.noticeScanUnavailable,
+      InboxNotice.outboxFull => l.noticeOutboxFull(
+        int.tryParse(event.detail ?? '') ?? 50,
+      ),
     };
     final messenger = ScaffoldMessenger.maybeOf(context);
     messenger
@@ -104,9 +108,10 @@ class _InboxPageState extends State<InboxPage> {
           listenable: controller,
           builder: (context, _) {
             final selected = controller.selected;
+            final Widget content;
             switch (layout) {
               case InboxLayout.narrow:
-                return PopScope(
+                content = PopScope(
                   canPop: selected == null,
                   onPopInvokedWithResult: (didPop, _) {
                     if (!didPop) controller.closeThread();
@@ -120,7 +125,7 @@ class _InboxPageState extends State<InboxPage> {
                         ),
                 );
               case InboxLayout.medium:
-                return Row(
+                content = Row(
                   children: [
                     SizedBox(
                       width: 340,
@@ -138,7 +143,7 @@ class _InboxPageState extends State<InboxPage> {
                   ],
                 );
               case InboxLayout.wide:
-                return Row(
+                content = Row(
                   children: [
                     SizedBox(
                       width: 360,
@@ -159,6 +164,13 @@ class _InboxPageState extends State<InboxPage> {
                   ],
                 );
             }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                OfflineStatusBanner(controller: controller),
+                Expanded(child: content),
+              ],
+            );
           },
         );
       },

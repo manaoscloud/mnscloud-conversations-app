@@ -139,8 +139,8 @@ class ApiClient {
     Duration timeout = const Duration(seconds: 30),
   }) => _send('GET', path, query: query, timeout: timeout);
 
-  Future<dynamic> post(String path, {Object? body}) =>
-      _send('POST', path, body: body ?? const <String, Object?>{});
+  Future<dynamic> post(String path, {Object? body, bool retry = true}) =>
+      _send('POST', path, body: body ?? const <String, Object?>{}, retry: retry);
 
   Future<dynamic> put(String path, {Object? body}) =>
       _send('PUT', path, body: body ?? const <String, Object?>{});
@@ -225,6 +225,7 @@ class ApiClient {
     Map<String, String?>? query,
     Object? body,
     Duration timeout = const Duration(seconds: 30),
+    bool retry = true,
   }) async {
     final mutating = method != 'GET';
     final encoded = body == null ? null : jsonEncode(body);
@@ -242,7 +243,8 @@ class ApiClient {
           timeout: timeout,
         );
       } on ApiException catch (error) {
-        final canRetry = attempt < retryDelays.length && _retryable(error);
+        final canRetry =
+            retry && attempt < retryDelays.length && _retryable(error);
         if (!canRetry) rethrow;
         await _sleep(retryDelays[attempt]);
         attempt++;

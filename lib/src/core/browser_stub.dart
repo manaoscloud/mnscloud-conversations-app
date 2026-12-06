@@ -26,6 +26,12 @@ bool isPageVisible() => true;
 /// Calls [listener] when the tab is shown or hidden; returns the cancel function.
 void Function() listenVisibility(void Function(bool visible) listener) => () {};
 
+/// `navigator.onLine`; always true outside the browser.
+bool isOnline() => true;
+
+/// Calls [listener] on browser `online`/`offline` events; returns the cancel function.
+void Function() listenOnline(void Function(bool online) listener) => () {};
+
 /// `navigator.setAppBadge` where the browser has it; a count of 0 clears the badge.
 void setAppBadge(int count) {}
 

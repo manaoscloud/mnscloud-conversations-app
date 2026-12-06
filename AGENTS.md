@@ -18,8 +18,11 @@ Web/PWA first; desktop, Android and iOS follow (`docs/platform-limitations.md`).
 
 - Do not commit secrets, credentials, customer data, production domains, private IPs, tenant-specific
   policies, provider credentials, or internal topology.
-- Never keep tokens, cookies or message content in `localStorage`/IndexedDB (offline cache is a later
-  phase). The only stored value is the selected environment UUID.
+- Never keep tokens, cookies or session data in `localStorage` or IndexedDB. `localStorage` stores
+  only the selected environment UUID. From C6, the encrypted per-`(user, environment)` offline
+  SQLite database (IndexedDB via `sqlite3mc.wasm`, with its key wrapped by a non-extractable
+  WebCrypto AES-GCM key in IndexedDB) is the only allowed place for cached conversations, messages,
+  drafts and outbox items (`docs/offline.md`).
 - Authorization (`module.conversations.*`, `tenant.conversations.*`), tenant scope, reply-window rules
   and revisions are decided by the API. Flutter only reflects them; it never enforces them alone.
 - Use placeholders in documentation and examples.

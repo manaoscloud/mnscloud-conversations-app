@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart';
 import '../auth/session.dart';
 import '../core/api_client.dart';
 import '../core/ids.dart';
+import '../offline/offline_controller.dart';
+import '../offline/offline_models.dart';
 import 'conversations_api.dart';
 import 'events_watcher.dart';
 import 'models.dart';
@@ -54,6 +56,7 @@ enum InboxNotice {
   fileScanTooLarge,
   fileScanRejected,
   scanUnavailable,
+  outboxFull,
 }
 
 class InboxEvent {
@@ -70,6 +73,7 @@ class InboxController extends ChangeNotifier {
     required this.api,
     required this.me,
     this.company,
+    this.offline,
     EventsFetcher? eventsFetcher,
     this.realtime = true,
     Future<void> Function(Duration)? eventsPause,
@@ -84,6 +88,12 @@ class InboxController extends ChangeNotifier {
         hiddenPause: hiddenPause,
       );
     }
+    final offlineCtrl = offline;
+    if (offlineCtrl != null) {
+      offlineCtrl.addListener(_onOfflineChanged);
+      offlineCtrl.onMessageSent = _onOutboxMessageSent;
+      offlineCtrl.onCacheWiped = _onOfflineCacheWiped;
+    }
   }
 
   final ConversationsApi api;
@@ -91,6 +101,7 @@ class InboxController extends ChangeNotifier {
 
   /// Environment name, for the `{{empresa.nome}}` quick reply variable.
   final String? company;
+  final OfflineController? offline;
   final bool realtime;
 
   ConversationEventsWatcher? _watcher;
@@ -161,6 +172,112 @@ class InboxController extends ChangeNotifier {
   /// `clientMessageId` of the draft that failed to send: reused when the same draft is retried.
   String? get pendingClientMessageId => _pending?.clientMessageId;
 
+  // ---- Offline state proxies ----------------------------------------------------------------
+
+  bool get isOffline => offline?.isOffline ?? false;
+  bool get offlineDisabledByAdmin => offline?.offlineDisabledByAdmin ?? false;
+  bool get isOfflineGrantExpired => offline?.isGrantExpired ?? false;
+  bool get canUseOfflineCache => offline?.canUseOfflineCache ?? false;
+  bool get canQueueOffline => offline?.canQueueOffline ?? false;
+  bool get grantRevokedNotice => offline?.grantRevokedNotice ?? false;
+  DateTime? get lastSyncedAt => offline?.syncedAt;
+  bool get isSyncedDataOld => offline?.isSyncedDataOld ?? false;
+  int get unsentOutboxCount => offline?.unsentOutboxCount ?? 0;
+
+  /// Local outbox items of the open conversation, excluding any already returned by the server
+  /// (deduped by `clientMessageId` so a sent item never renders twice).
+  List<OutboxItem> get selectedOutbox {
+    final open = _selected;
+    final offlineCtrl = offline;
+    if (open == null || offlineCtrl == null) return const [];
+    final serverClientIds = <String>{
+      for (final m in _messages)
+        if (m.clientMessageId != null && m.clientMessageId!.isNotEmpty)
+          m.clientMessageId!,
+    };
+    return [
+      for (final item in offlineCtrl.outboxFor(open.uuid))
+        if (!serverClientIds.contains(item.clientMessageId)) item,
+    ];
+  }
+
+  void _onOfflineChanged() {
+    if (_disposed) return;
+    final offlineCtrl = offline;
+    if (offlineCtrl != null && offlineCtrl.isOffline) {
+      if (offlineCtrl.canUseOfflineCache) {
+        _conversations = offlineCtrl.readCachedConversations(
+          tab: _tab,
+          meUuid: me.uuid,
+          search: _search,
+          accountUuid: _accountUuid,
+        );
+        final open = _selected;
+        if (open != null) {
+          _messages = offlineCtrl.readCachedMessages(open.uuid);
+        }
+      } else {
+        // Grant expired or offline disabled while offline: stop showing cached content.
+        _conversations = const [];
+        _messages = const [];
+      }
+    }
+    notifyListeners();
+  }
+
+  void _onOfflineCacheWiped() {
+    if (_disposed) return;
+    if (isOffline) {
+      _conversations = const [];
+      _messages = const [];
+    }
+    notifyListeners();
+  }
+
+  Future<void> _onOutboxMessageSent(String conversationUuid) async {
+    if (_disposed) return;
+    if (_selected?.uuid == conversationUuid) {
+      await loadThread(silent: true);
+    } else {
+      // Refresh that conversation's messages or reconcile `sent` outbox item cleanly.
+      try {
+        final page = await api.messages(conversationUuid);
+        await offline?.cacheMessages(conversationUuid, page.items);
+        await offline?.reconcileThreadMessages(conversationUuid, page.items);
+      } on ApiException {
+        // Keep the sent item until the conversation is loaded cleanly.
+      }
+    }
+    await loadList(silent: true);
+  }
+
+  void dismissGrantRevokedNotice() => offline?.dismissGrantRevokedNotice();
+
+  String? readDraft(String conversationUuid) =>
+      offline?.readDraft(conversationUuid);
+
+  Future<void> saveDraft(String conversationUuid, String body) =>
+      offline?.saveDraft(conversationUuid, body) ?? Future<void>.value();
+
+  Future<void> deleteDraft(String conversationUuid) =>
+      offline?.deleteDraft(conversationUuid) ?? Future<void>.value();
+
+  Future<void> retryOutboxItem(String clientMessageId) async {
+    await offline?.retryOutboxItem(clientMessageId);
+  }
+
+  Future<void> dismissOutboxItem(String clientMessageId) async {
+    await offline?.dismissOutboxItem(clientMessageId);
+  }
+
+  Future<void> sendRejectedAsNote(String clientMessageId) async {
+    try {
+      await offline?.sendRejectedAsNote(clientMessageId);
+    } on OutboxFullException catch (error) {
+      _emit(InboxNotice.outboxFull, '${error.limit}');
+    }
+  }
+
   @override
   void notifyListeners() {
     if (!_disposed) super.notifyListeners();
@@ -174,6 +291,7 @@ class InboxController extends ChangeNotifier {
   void announce(InboxNotice notice) => _emit(notice);
 
   Future<void> init() async {
+    await offline?.start();
     _watcher?.start();
     await Future.wait([
       loadList(),
@@ -212,6 +330,24 @@ class InboxController extends ChangeNotifier {
 
   Future<void> loadList({bool silent = false}) async {
     final request = ++_listRequest;
+    final offlineCtrl = offline;
+    if (offlineCtrl != null && offlineCtrl.isOffline) {
+      if (offlineCtrl.canUseOfflineCache) {
+        _conversations = offlineCtrl.readCachedConversations(
+          tab: _tab,
+          meUuid: me.uuid,
+          search: _search,
+          accountUuid: _accountUuid,
+        );
+        _listFailed = false;
+      } else {
+        _conversations = const [];
+        _listFailed = true;
+      }
+      _loadingList = false;
+      notifyListeners();
+      return;
+    }
     if (!silent) {
       _loadingList = true;
       _listFailed = false;
@@ -225,10 +361,12 @@ class InboxController extends ChangeNotifier {
       );
       // Only the newest request may replace the list.
       if (request != _listRequest) return;
+      offlineCtrl?.markNetworkOnline();
       _conversations = items;
       for (final item in items) {
         _noteAssignee(item);
       }
+      unawaited(offlineCtrl?.cacheConversations(items));
       final open = _selected;
       if (open != null) {
         for (final item in items) {
@@ -239,7 +377,22 @@ class InboxController extends ChangeNotifier {
         }
       }
     } on ApiException catch (error) {
-      if (!silent && request == _listRequest && !error.isUnauthorized) {
+      if (request == _listRequest && error.isNetwork && offlineCtrl != null) {
+        offlineCtrl.markNetworkOffline();
+        if (offlineCtrl.canUseOfflineCache) {
+          _conversations = offlineCtrl.readCachedConversations(
+            tab: _tab,
+            meUuid: me.uuid,
+            search: _search,
+            accountUuid: _accountUuid,
+          );
+          _listFailed = false;
+        } else {
+          _conversations = const [];
+          _listFailed = true;
+          if (!silent) _emit(InboxNotice.loadListFailed);
+        }
+      } else if (!silent && request == _listRequest && !error.isUnauthorized) {
         _listFailed = true;
         _emit(InboxNotice.loadListFailed);
       }
@@ -358,6 +511,16 @@ class InboxController extends ChangeNotifier {
     final target = _selected;
     if (target == null) return;
     final request = ++_threadRequest;
+    final offlineCtrl = offline;
+    if (offlineCtrl != null && offlineCtrl.isOffline) {
+      _messages = offlineCtrl.canUseOfflineCache
+          ? offlineCtrl.readCachedMessages(target.uuid)
+          : const [];
+      _nextBefore = null;
+      _loadingThread = false;
+      notifyListeners();
+      return;
+    }
     if (!silent) {
       _loadingThread = true;
       notifyListeners();
@@ -365,14 +528,27 @@ class InboxController extends ChangeNotifier {
     try {
       final page = await api.messages(target.uuid);
       if (request != _threadRequest || _selected?.uuid != target.uuid) return;
+      offlineCtrl?.markNetworkOnline();
       if (silent && _messages.isNotEmpty) {
         _messages = mergeNewest(_messages, page.items);
       } else {
         _messages = page.items;
         _nextBefore = page.nextBefore;
       }
+      unawaited(offlineCtrl?.cacheMessages(target.uuid, _messages));
+      await offlineCtrl?.reconcileThreadMessages(target.uuid, _messages);
     } on ApiException catch (error) {
-      if (!silent && !error.isUnauthorized) _emit(InboxNotice.loadThreadFailed);
+      if (request == _threadRequest && error.isNetwork && offlineCtrl != null) {
+        offlineCtrl.markNetworkOffline();
+        if (offlineCtrl.canUseOfflineCache) {
+          _messages = offlineCtrl.readCachedMessages(target.uuid);
+          _nextBefore = null;
+        } else if (!silent) {
+          _emit(InboxNotice.loadThreadFailed);
+        }
+      } else if (!silent && !error.isUnauthorized) {
+        _emit(InboxNotice.loadThreadFailed);
+      }
     } finally {
       if (request == _threadRequest) {
         _loadingThread = false;
@@ -452,11 +628,35 @@ class InboxController extends ChangeNotifier {
 
   /// Sends [text] as a reply or an internal note. The draft keeps one `clientMessageId` until it
   /// is accepted, so retrying after a failure (or a lost answer) never duplicates the message.
+  /// While offline (or on a network failure with an active offline grant), enqueues into the
+  /// encrypted outbox and clears the draft atomically.
   Future<bool> send(String text) async {
     final conversation = _selected;
     final body = text.trim();
     if (conversation == null || body.isEmpty || _sending) return false;
     final note = _replyKind == ReplyKind.note;
+    final offlineCtrl = offline;
+
+    if (offlineCtrl != null && offlineCtrl.isOffline) {
+      if (!offlineCtrl.canQueueOffline) {
+        _emit(InboxNotice.sendFailed);
+        return false;
+      }
+      try {
+        await offlineCtrl.enqueue(
+          conversationUuid: conversation.uuid,
+          note: note,
+          body: body,
+        );
+        _pending = null;
+        notifyListeners();
+        return true;
+      } on OutboxFullException catch (error) {
+        _emit(InboxNotice.outboxFull, '${error.limit}');
+        return false;
+      }
+    }
+
     final pending = _pending;
     final draft =
         pending != null &&
@@ -475,7 +675,9 @@ class InboxController extends ChangeNotifier {
         body: body,
         clientMessageId: draft.clientMessageId,
       );
+      offlineCtrl?.markNetworkOnline();
       if (identical(_pending, draft)) _pending = null;
+      unawaited(offlineCtrl?.deleteDraft(conversation.uuid));
       // A reply by the assignee accepts an offer (the server clears it).
       final open = _selected;
       if (!note &&
@@ -488,6 +690,24 @@ class InboxController extends ChangeNotifier {
       await Future.wait([loadThread(silent: true), loadList(silent: true)]);
       return true;
     } on ApiException catch (error) {
+      if (error.isNetwork && offlineCtrl != null) {
+        offlineCtrl.markNetworkOffline();
+        if (offlineCtrl.canQueueOffline) {
+          try {
+            await offlineCtrl.enqueue(
+              conversationUuid: conversation.uuid,
+              note: note,
+              body: body,
+              clientMessageId: draft.clientMessageId,
+            );
+            if (identical(_pending, draft)) _pending = null;
+            return true;
+          } on OutboxFullException catch (full) {
+            _emit(InboxNotice.outboxFull, '${full.limit}');
+            return false;
+          }
+        }
+      }
       if (error.code == windowClosedCode) {
         // The API decides the window: switch the composer to internal notes.
         _replyKind = ReplyKind.note;
@@ -531,7 +751,9 @@ class InboxController extends ChangeNotifier {
     int? durationMs,
   }) async {
     final conversation = _selected;
-    if (conversation == null || _uploading || _sending) return false;
+    if (conversation == null || _uploading || _sending || isOffline) {
+      return false;
+    }
     if (bytes.isEmpty || bytes.length > maxUploadBytes) {
       _emit(InboxNotice.mediaTooLarge);
       return false;
@@ -643,6 +865,7 @@ class InboxController extends ChangeNotifier {
 
   /// Accepts an offered conversation (`POST /conversations/:uuid/accept`); a reply does it too.
   Future<bool> accept(ConversationItem conversation) async {
+    if (isOffline) return false;
     try {
       final updated = await api.accept(conversation.uuid);
       if (updated != null) {
@@ -696,7 +919,7 @@ class InboxController extends ChangeNotifier {
     String? detail,
   }) async {
     final conversation = _selected;
-    if (conversation == null) return false;
+    if (conversation == null || isOffline) return false;
     try {
       final updated = await api.update(
         conversation.uuid,
@@ -812,6 +1035,16 @@ class InboxController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    final offlineCtrl = offline;
+    if (offlineCtrl != null) {
+      offlineCtrl.removeListener(_onOfflineChanged);
+      if (identical(offlineCtrl.onMessageSent, _onOutboxMessageSent)) {
+        offlineCtrl.onMessageSent = null;
+      }
+      if (identical(offlineCtrl.onCacheWiped, _onOfflineCacheWiped)) {
+        offlineCtrl.onCacheWiped = null;
+      }
+    }
     _watcher?.dispose();
     unawaited(_events.close());
     unawaited(_focusRequests.close());

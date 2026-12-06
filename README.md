@@ -5,8 +5,8 @@ MNSCloud Atendimento: the public Flutter client for attendants of the MNSCloud C
 on every tenant domain and embedded in the MNSCloud App as a dock.
 
 Design and phases: `docs/handoffs/2026-12-04-conversations-app-assessment.md` in the workspace repository.
-This repository is **phase C1**: the web client. What is not here yet (push, presence, media, offline,
-AI, native apps) is listed in [`docs/platform-limitations.md`](docs/platform-limitations.md).
+Current platform status (web PWA through C6 offline, upcoming AI and native apps) is listed in
+[`docs/platform-limitations.md`](docs/platform-limitations.md).
 
 | | |
 | --- | --- |
@@ -31,7 +31,11 @@ mutation. No token is read, stored or sent by hand.
   The selector shows only with more than one environment, and a change starts a fresh inbox.
 - Every call sends `X-Environment-UUID` (not on session endpoints, like the App), `X-Mns-Client` and
   `X-Mns-Client-Platform`. Mutations carry an `Idempotency-Key` that stays the same on automatic retries.
-- Nothing else is stored in the browser: no JWT, no cookie value, no message content (offline cache is C6).
+- No JWT, cookie value or session data is ever stored in the browser. `localStorage` holds only the
+  selected environment UUID. From C6, cached conversations, messages, drafts and queued text/note
+  outbox items live only in a per-`(user, environment)` encrypted SQLite database in IndexedDB
+  (`sqlite3mc.wasm`, key wrapped by a non-extractable WebCrypto AES-GCM key; see
+  [`docs/offline.md`](docs/offline.md)).
 
 ## What it does
 
@@ -51,9 +55,14 @@ mutation. No token is read, stored or sent by hand.
 - **Header**: environment name, unread summary (`GET /conversations/unread-summary`) as the app badge
   (`navigator.setAppBadge`), install button, language (pt-BR, en, es) and sign out.
 - **Brand**: `GET /api/v1/public/theme/context?app=app` (logo, colors, name; MNSCloud default otherwise).
-- **PWA**: runtime-kit service worker (`scripts/release-conversations-app.sh`), update notice from
-  `build.json` that never reloads while a message is being written, client policy
-  `GET /api/v1/public/clients/conversations-app/policy`. `?embed=app` hides install prompts.
+- **Offline mode (C6)**: bounded encrypted cache of recent conversations and messages, persisted
+  per-conversation drafts, append-only outbox for text replies and notes with Web Locks single-writer
+  flushing and exponential backoff, server-issued revocable grants, and Settings › "Dispositivos
+  offline" (`docs/offline.md`).
+- **PWA**: runtime-kit service worker (`scripts/release-conversations-app.sh`, precaching
+  `sqlite3mc.wasm`), update notice from `build.json` that never reloads while a message is being
+  written, client policy `GET /api/v1/public/clients/conversations-app/policy`. `?embed=app` hides
+  install prompts.
 
 ## Layout
 
@@ -62,6 +71,7 @@ lib/main.dart                  app, theme, language, update overlay
 lib/src/core/                  ApiClient (cookie, CSRF, headers, retries), browser services
 lib/src/auth/                  session and environment selection
 lib/src/conversations/         API, models, long-poll watcher, controller and the panes
+lib/src/offline/               encrypted SQLite cache, WebCrypto key wrapping, outbox, settings UI
 lib/src/app/                   header, session gate, language
 lib/src/{brand,pwa,version}/   brand, install button / PWA bridge, update notice and client policy
 lib/l10n/*.arb                 en (template), pt (pt-BR first), es
@@ -72,8 +82,10 @@ test/                          unit and widget tests (390 px and 1280 px)
 
 ```bash
 flutter pub get      # also generates lib/l10n/app_localizations*.dart (flutter gen-l10n)
+bash scripts/fetch-sqlite-wasm.sh --check
 flutter analyze
 flutter test
+flutter test --platform chrome test/web
 flutter build web --release --base-href / --no-web-resources-cdn
 ```
 

@@ -18,6 +18,10 @@ import '../notifications/notifications_api.dart';
 import '../notifications/notifications_controller.dart';
 import '../notifications/notifications_page.dart';
 import '../notifications/push_platform.dart';
+import '../offline/offline_api.dart';
+import '../offline/offline_controller.dart';
+import '../offline/offline_settings_page.dart';
+import '../offline/offline_storage.dart';
 import '../version/app_build_info.dart';
 import '../pwa/install_app_button.dart';
 import '../pwa/pwa.dart';
@@ -26,12 +30,20 @@ import 'app_locale.dart';
 /// Chooses what the user sees: the session check, the redirect to the App sign-in, an error with
 /// retry, or the workspace.
 class SessionGate extends StatelessWidget {
-  const SessionGate({super.key, required this.session, this.realtime = true});
+  const SessionGate({
+    super.key,
+    required this.session,
+    this.realtime = true,
+    this.offlineBackend,
+  });
 
   final SessionController session;
 
   /// Long-poll on (false in tests that do not need it).
   final bool realtime;
+
+  /// Offline storage backend override (tests).
+  final OfflineStorageBackend? offlineBackend;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +75,11 @@ class SessionGate extends StatelessWidget {
                 ),
               );
             }
-            return AppShell(session: session, realtime: realtime);
+            return AppShell(
+              session: session,
+              realtime: realtime,
+              offlineBackend: offlineBackend,
+            );
         }
       },
     );
@@ -109,6 +125,7 @@ class AppShell extends StatefulWidget {
     this.embed,
     this.onNotificationClick,
     this.push,
+    this.offlineBackend,
   });
 
   final SessionController session;
@@ -125,11 +142,15 @@ class AppShell extends StatefulWidget {
   /// Web Push of the browser (tests); by default the PWA bridge.
   final PushPlatform? push;
 
+  /// Encrypted offline storage backend (tests); defaults to the platform backend.
+  final OfflineStorageBackend? offlineBackend;
+
   @override
   State<AppShell> createState() => _AppShellState();
 }
 
 class _AppShellState extends State<AppShell> {
+  late OfflineController _offline;
   late InboxController _inbox;
   late PresenceController _presence;
   void Function()? _stopVisibility;
@@ -146,10 +167,20 @@ class _AppShellState extends State<AppShell> {
 
   SessionController get _session => widget.session;
 
+  OfflineController _createOffline(String environmentUuid) => OfflineController(
+    userUuid: _session.user!.uuid,
+    environmentUuid: environmentUuid,
+    offlineApi: OfflineApi(_session.api),
+    conversationsApi: ConversationsApi(_session.api),
+    backend: widget.offlineBackend,
+    enablePeriodicFlush: widget.realtime,
+  );
+
   InboxController _createInbox() => InboxController(
     api: ConversationsApi(_session.api),
     me: _session.user!,
     company: _session.environment?.name,
+    offline: _offline,
     realtime: widget.realtime,
   );
 
@@ -165,6 +196,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _environmentUuid = _session.environment!.uuid;
+    _offline = _createOffline(_environmentUuid);
     _inbox = _createInbox();
     _presence = _createPresence();
     _stopVisibility = browser.listenVisibility(
@@ -216,6 +248,7 @@ class _AppShellState extends State<AppShell> {
     _session.removeListener(_onSession);
     _inbox.removeListener(_syncBadge);
     _inbox.dispose();
+    _offline.dispose();
     _stopVisibility?.call();
     _presence.dispose();
     browser.setAppBadge(0);
@@ -267,8 +300,53 @@ class _AppShellState extends State<AppShell> {
   String _pushLanguage() => appLocale.value?.languageCode ?? browser.language();
 
   Future<void> _signOut() async {
+    final unsent = _offline.unsentOutboxCount;
+    if (unsent > 0 && mounted) {
+      final l = AppLocalizations.of(context)!;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          key: const Key('signOutUnsentDialog'),
+          title: Text(l.signOutUnsentTitle),
+          content: Text(l.signOutUnsentMessage(unsent)),
+          actions: [
+            TextButton(
+              key: const Key('cancelSignOut'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l.cancel),
+            ),
+            FilledButton(
+              key: const Key('confirmSignOut'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l.signOut),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await _offline.prepareForSignOut();
     await _deviceSync.revokeForSignOut();
     await _session.signOut();
+  }
+
+  void _openOfflineDevices() {
+    unawaited(
+      Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => OfflineSettingsPage(
+            isOffline: _offline.isOffline,
+            create: () => OfflineSettingsController(
+              api: OfflineApi(_session.api),
+              currentGrantUuid: _offline.grant?.uuid,
+              currentDeviceId: _offline.deviceId,
+              onCurrentGrantRevoked: _offline.handleLocalGrantRevoked,
+              onPolicyUpdated: (_) => _offline.syncGrant(force: true),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _openAlerts() {
@@ -302,12 +380,14 @@ class _AppShellState extends State<AppShell> {
     final environment = _session.environment;
     if (environment == null || environment.uuid == _environmentUuid) return;
     final previous = _inbox;
+    final previousOffline = _offline;
     final previousPresence = _presence;
     previous.removeListener(_syncBadge);
     setState(() {
       _presence = _createPresence();
       _environmentUuid = environment.uuid;
       _badge = -1;
+      _offline = _createOffline(environment.uuid);
       _inbox = _createInbox();
       _inbox.addListener(_syncBadge);
       if (_bridge != null) _listenAssignments();
@@ -318,6 +398,7 @@ class _AppShellState extends State<AppShell> {
     // The old page is gone after this frame: only then is its controller released.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       previous.dispose();
+      previousOffline.dispose();
       previousPresence.dispose();
     });
   }
@@ -350,10 +431,14 @@ class _AppShellState extends State<AppShell> {
           titleSpacing: 12,
           title: _Title(session: _session, compact: bridge != null),
           actions: [
-            PresenceChip(
-              key: ValueKey('presence-$_environmentUuid'),
-              controller: _presence,
-              onTap: _openPresence,
+            ListenableBuilder(
+              listenable: _offline,
+              builder: (context, _) => PresenceChip(
+                key: ValueKey('presence-$_environmentUuid'),
+                controller: _presence,
+                offline: _offline.isOffline,
+                onTap: _openPresence,
+              ),
             ),
             ListenableBuilder(
               listenable: _inbox,
@@ -370,6 +455,7 @@ class _AppShellState extends State<AppShell> {
               session: _session,
               presence: _presence,
               onAlerts: _openAlerts,
+              onOfflineDevices: _openOfflineDevices,
               onSignOut: _signOut,
             ),
             const SizedBox(width: 4),
@@ -501,12 +587,14 @@ class _AccountMenu extends StatelessWidget {
     required this.session,
     required this.presence,
     required this.onAlerts,
+    required this.onOfflineDevices,
     required this.onSignOut,
   });
 
   final SessionController session;
   final PresenceController presence;
   final VoidCallback onAlerts;
+  final VoidCallback onOfflineDevices;
   final Future<void> Function() onSignOut;
 
   @override
@@ -521,6 +609,8 @@ class _AccountMenu extends StatelessWidget {
           unawaited(onSignOut());
         } else if (value == 'alerts') {
           onAlerts();
+        } else if (value == 'offline_devices') {
+          onOfflineDevices();
         } else {
           setAppLocale(value == 'system' ? null : Locale(value));
         }
@@ -539,6 +629,22 @@ class _AccountMenu extends StatelessWidget {
               const Icon(Icons.notifications_outlined, size: 18),
               const SizedBox(width: 8),
               Flexible(child: Text(l.alertsMenu, overflow: TextOverflow.ellipsis)),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          key: const Key('offlineDevicesMenu'),
+          value: 'offline_devices',
+          child: Row(
+            children: [
+              const Icon(Icons.devices_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  l.offlineDevicesMenu,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
             ],
           ),
         ),

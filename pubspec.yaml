@@ -18,6 +18,8 @@ dependencies:
   http: ^1.5.0
   http_parser: ^4.1.0
   web: ^1.1.1
+  crypto: ^3.0.8
+  sqlite3: ^3.8.0
   cupertino_icons: ^1.0.8
 
   intl: any
@@ -30,3 +32,9 @@ dev_dependencies:
 flutter:
   generate: true
   uses-material-design: true
+
+# Encrypted local database: SQLite3MultipleCiphers bundled by package:sqlite3.
+hooks:
+  user_defines:
+    sqlite3:
+      source: sqlite3mc

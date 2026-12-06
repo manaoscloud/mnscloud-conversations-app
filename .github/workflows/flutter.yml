@@ -23,6 +23,9 @@ jobs:
       targets: "web,android,linux,windows,macos,ios"
       web_mode: pwa
       pwa_app: conversations-app
+      # The encrypted offline database engine is precached so the app opens and queues offline.
+      pwa_generate_args: "--precache sqlite3mc.wasm"
+      web_check: bash scripts/fetch-sqlite-wasm.sh --check
       apple: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
 
   analyze-test:
