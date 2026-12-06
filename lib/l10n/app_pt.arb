@@ -200,6 +200,7 @@
   "mediaUnavailable": "Mídia indisponível",
   "mediaScanPending": "Verificando antivírus…",
   "mediaScanInfected": "Arquivo bloqueado pelo antivírus",
+  "mediaScanUnavailable": "Não foi possível verificar o arquivo",
   "mediaLoadFailed": "Não foi possível carregar o arquivo.",
   "mediaDownload": "Baixar",
   "mediaClose": "Fechar",

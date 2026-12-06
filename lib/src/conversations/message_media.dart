@@ -17,7 +17,7 @@ typedef AttachmentLoader =
 
 /// Antivirus status reported by the attachment proxy (`409 FILE_SCAN_PENDING` /
 /// `422 FILE_SCAN_INFECTED`).
-enum MediaScanError { pending, infected }
+enum MediaScanError { pending, infected, unavailable }
 
 /// Maps a proxy [ApiException] to its antivirus state, or null for any other error.
 MediaScanError? mediaScanErrorOf(Object? error) {
@@ -25,6 +25,9 @@ MediaScanError? mediaScanErrorOf(Object? error) {
   if (error.code == fileScanPendingCode ||
       (error.status == 409 && error.code == null)) {
     return MediaScanError.pending;
+  }
+  if (error.code == fileScanUnavailableCode) {
+    return MediaScanError.unavailable;
   }
   if (error.code == fileInfectedCode ||
       (error.status == 422 && error.code == null)) {
@@ -64,7 +67,8 @@ class MessageMedia extends StatelessWidget {
     return !(message.mediaImporting ||
         message.mediaUnavailable ||
         message.mediaScanPending ||
-        message.mediaScanInfected);
+        message.mediaScanInfected ||
+        message.mediaScanUnavailable);
   }
 
   @override
@@ -91,6 +95,12 @@ class MessageMedia extends StatelessWidget {
     }
     if (message.mediaScanInfected) {
       return _ScanInfectedRow(key: Key('mediaScanInfected-${message.uuid}'));
+    }
+    if (message.mediaScanUnavailable) {
+      return _ScanInfectedRow(
+        key: Key('mediaScanUnavailable-${message.uuid}'),
+        unavailable: true,
+      );
     }
     final media = message.media;
     if (media == null) {
@@ -193,7 +203,9 @@ class _ScanPendingRow extends StatelessWidget {
 }
 
 class _ScanInfectedRow extends StatelessWidget {
-  const _ScanInfectedRow({super.key});
+  const _ScanInfectedRow({super.key, this.unavailable = false});
+
+  final bool unavailable;
 
   @override
   Widget build(BuildContext context) {
@@ -219,7 +231,7 @@ class _ScanInfectedRow extends StatelessWidget {
           const SizedBox(width: 8),
           Flexible(
             child: Text(
-              l.mediaScanInfected,
+              unavailable ? l.mediaScanUnavailable : l.mediaScanInfected,
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: scheme.onErrorContainer,
                 fontWeight: FontWeight.w500,
@@ -283,6 +295,12 @@ class _ImageThumbState extends State<_ImageThumb> {
           if (scanError == MediaScanError.infected) {
             return _ScanInfectedRow(
               key: Key('mediaScanInfected-${widget.message.uuid}'),
+            );
+          }
+          if (scanError == MediaScanError.unavailable) {
+            return _ScanInfectedRow(
+              key: Key('mediaScanUnavailable-${widget.message.uuid}'),
+              unavailable: true,
             );
           }
           return InkWell(
@@ -469,6 +487,12 @@ class _FileChipState extends State<_FileChip> {
         key: Key('mediaScanInfected-${widget.message.uuid}'),
       );
     }
+    if (_scanError == MediaScanError.unavailable) {
+      return _ScanInfectedRow(
+        key: Key('mediaScanUnavailable-${widget.message.uuid}'),
+        unavailable: true,
+      );
+    }
     final l = AppLocalizations.of(context)!;
     final media = widget.media;
     final icon = media.isVideo
@@ -619,6 +643,12 @@ class _AudioMessageState extends State<AudioMessage> {
     if (_scanError == MediaScanError.infected) {
       return _ScanInfectedRow(
         key: Key('mediaScanInfected-${widget.message.uuid}'),
+      );
+    }
+    if (_scanError == MediaScanError.unavailable) {
+      return _ScanInfectedRow(
+        key: Key('mediaScanUnavailable-${widget.message.uuid}'),
+        unavailable: true,
       );
     }
     final l = AppLocalizations.of(context)!;

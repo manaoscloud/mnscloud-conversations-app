@@ -200,6 +200,7 @@
   "mediaUnavailable": "Medio no disponible",
   "mediaScanPending": "Verificando antivirus…",
   "mediaScanInfected": "Archivo bloqueado por el antivirus",
+  "mediaScanUnavailable": "No se pudo analizar el archivo",
   "mediaLoadFailed": "No se pudo cargar el archivo.",
   "mediaDownload": "Descargar",
   "mediaClose": "Cerrar",

@@ -302,7 +302,7 @@ class MessageItem {
   /// `CnmMediaImportState`: none, pending (provider media being downloaded), done, failed.
   final String importState;
 
-  /// `CnmMediaScanState`: pending, clean, infected, skipped, or null (legacy / non-media, treated
+  /// `CnmMediaScanState`: pending, clean, infected, unavailable, skipped, or null (legacy / non-media, treated
   /// as clean for display).
   final String? mediaScanState;
 
@@ -326,6 +326,10 @@ class MessageItem {
 
   /// Stored media blocked by the antivirus ("Arquivo bloqueado pelo antivírus").
   bool get mediaScanInfected => isMediaKind && mediaScanState == 'infected';
+
+  /// Antivirus scan failed five times: the file stays blocked ("Não foi possível verificar").
+  bool get mediaScanUnavailable =>
+      isMediaKind && mediaScanState == 'unavailable';
 
   static MessageItem? fromJson(dynamic json) {
     if (json is! Map) return null;
@@ -435,7 +439,6 @@ class MediaInfo {
     'sha256': sha256,
     'durationMs': durationMs,
     'voice': voice ? 1 : 0,
-    'scan': ?scan,
   };
 }
 

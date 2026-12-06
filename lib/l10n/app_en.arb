@@ -226,6 +226,7 @@
   "mediaUnavailable": "Media unavailable",
   "mediaScanPending": "Checking antivirus…",
   "mediaScanInfected": "File blocked by the antivirus",
+  "mediaScanUnavailable": "The file could not be scanned",
   "mediaLoadFailed": "Could not load the file.",
   "mediaDownload": "Download",
   "mediaClose": "Close",

@@ -628,6 +628,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get mediaScanInfected => 'Archivo bloqueado por el antivirus';
 
   @override
+  String get mediaScanUnavailable => 'No se pudo analizar el archivo';
+
+  @override
   String get mediaLoadFailed => 'No se pudo cargar el archivo.';
 
   @override

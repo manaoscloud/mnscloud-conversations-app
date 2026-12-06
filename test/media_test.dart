@@ -149,26 +149,29 @@ void main() {
       expect(text.importState, 'none');
     });
 
-    test('parses CnmMediaScanState and treats null/clean/skipped as displayable', () {
-      MessageItem of(String? state) => MessageItem.fromJson(
-        mediaMessage('m', 'image', media: mediaJson(), scanState: state),
-      )!;
-      expect(of('pending').mediaScanPending, isTrue);
-      expect(of('pending').mediaScanInfected, isFalse);
-      expect(of('infected').mediaScanInfected, isTrue);
-      expect(of('infected').mediaScanPending, isFalse);
-      for (final ok in ['clean', 'skipped', null]) {
-        final msg = of(ok);
-        expect(msg.mediaScanState, ok);
-        expect(msg.mediaScanPending, isFalse);
-        expect(msg.mediaScanInfected, isFalse);
-      }
-    });
+    test(
+      'parses CnmMediaScanState and treats null/clean/skipped as displayable',
+      () {
+        MessageItem of(String? state) => MessageItem.fromJson(
+          mediaMessage('m', 'image', media: mediaJson(), scanState: state),
+        )!;
+        expect(of('pending').mediaScanPending, isTrue);
+        expect(of('pending').mediaScanInfected, isFalse);
+        expect(of('infected').mediaScanInfected, isTrue);
+        expect(of('infected').mediaScanPending, isFalse);
+        for (final ok in ['clean', 'skipped', null]) {
+          final msg = of(ok);
+          expect(msg.mediaScanState, ok);
+          expect(msg.mediaScanPending, isFalse);
+          expect(msg.mediaScanInfected, isFalse);
+        }
+      },
+    );
 
-    test('preserves upload scan state on MediaInfo round-trip', () {
+    test('reads upload scan state but never serializes it', () {
       final withScan = MediaInfo.fromJson(mediaJson(scan: 'skipped'))!;
       expect(withScan.scan, 'skipped');
-      expect(withScan.toJson()['scan'], 'skipped');
+      expect(withScan.toJson().containsKey('scan'), isFalse);
       final withoutScan = MediaInfo.fromJson(mediaJson())!;
       expect(withoutScan.scan, isNull);
       expect(withoutScan.toJson().containsKey('scan'), isFalse);
@@ -183,6 +186,12 @@ void main() {
         mediaScanErrorOf(const ApiException(422, code: fileInfectedCode)),
         MediaScanError.infected,
       );
+      expect(
+        mediaScanErrorOf(
+          const ApiException(422, code: fileScanUnavailableCode),
+        ),
+        MediaScanError.unavailable,
+      );
       expect(mediaScanErrorOf(const ApiException(409)), MediaScanError.pending);
       expect(
         mediaScanErrorOf(const ApiException(422)),
@@ -194,6 +203,49 @@ void main() {
       );
       expect(mediaScanErrorOf(const ApiException(404)), isNull);
       expect(mediaScanErrorOf(StateError('boom')), isNull);
+    });
+  });
+
+  group('unavailable scan state', () {
+    test('message getter and l10n texts', () {
+      final m = MessageItem.fromJson(
+        mediaMessage(
+          'u',
+          'image',
+          media: mediaJson(),
+          scanState: 'unavailable',
+        ),
+      )!;
+      expect(m.mediaScanUnavailable, isTrue);
+      expect(m.mediaScanInfected, isFalse);
+      expect(m.mediaScanPending, isFalse);
+    });
+
+    testWidgets('renders the warning without preview or download', (
+      tester,
+    ) async {
+      final backend = mediaBackend([
+        mediaMessage(
+          'm-un',
+          'image',
+          media: mediaJson(),
+          importState: 'done',
+          scanState: 'unavailable',
+        ),
+      ]);
+      final controller = controllerFor(backend);
+      addTearDown(controller.dispose);
+      await pumpInbox(tester, controller);
+      await openC1(tester);
+      expect(
+        find.byKey(const Key('mediaScanUnavailable-m-un')),
+        findsOneWidget,
+      );
+      expect(find.text('Não foi possível verificar o arquivo'), findsOneWidget);
+      expect(
+        backend.where('GET', 'conversations/c1/messages/m-un/attachment'),
+        isEmpty,
+      );
     });
   });
 
@@ -288,28 +340,36 @@ void main() {
       },
     );
 
-    test('sendMedia forwards scan state returned by uploadAttachment', () async {
-      final backend = FakeBackend();
-      backend.json('POST', 'conversations/c1/attachments', {
-        'data': {'media': mediaJson(scan: 'pending')},
-      });
-      backend.json('POST', 'conversations/c1/messages', {'status': 'success'});
-      final api = ConversationsApi(backend.api());
-      final uploaded = await api.uploadAttachment(
-        'c1',
-        bytes: Uint8List.fromList('abc'.codeUnits),
-        fileName: 'foto.png',
-        contentType: 'image/png',
-      );
-      await api.sendMedia(
-        'c1',
-        kind: uploaded.kind,
-        media: uploaded,
-        clientMessageId: 'cid-scan',
-      );
-      final sent = backend.where('POST', 'conversations/c1/messages').single.json;
-      expect((sent['media'] as Map)['scan'], 'pending');
-    });
+    test(
+      'sendMedia never sends the scan state returned by uploadAttachment',
+      () async {
+        final backend = FakeBackend();
+        backend.json('POST', 'conversations/c1/attachments', {
+          'data': {'media': mediaJson(scan: 'pending')},
+        });
+        backend.json('POST', 'conversations/c1/messages', {
+          'status': 'success',
+        });
+        final api = ConversationsApi(backend.api());
+        final uploaded = await api.uploadAttachment(
+          'c1',
+          bytes: Uint8List.fromList('abc'.codeUnits),
+          fileName: 'foto.png',
+          contentType: 'image/png',
+        );
+        await api.sendMedia(
+          'c1',
+          kind: uploaded.kind,
+          media: uploaded,
+          clientMessageId: 'cid-scan',
+        );
+        final sent = backend
+            .where('POST', 'conversations/c1/messages')
+            .single
+            .json;
+        expect((sent['media'] as Map).containsKey('scan'), isFalse);
+      },
+    );
 
     test('an empty caption is not sent', () async {
       final backend = FakeBackend();
@@ -769,7 +829,10 @@ void main() {
           await openC1(tester);
 
           // Pending: spinner + text, no preview/download, no proxy call.
-          expect(find.byKey(const Key('mediaScanPending-s-pending')), findsOneWidget);
+          expect(
+            find.byKey(const Key('mediaScanPending-s-pending')),
+            findsOneWidget,
+          );
           expect(
             find.descendant(
               of: find.byKey(const Key('mediaScanPending-s-pending')),
@@ -780,7 +843,10 @@ void main() {
           expect(find.text('Verificando antivírus…'), findsOneWidget);
           expect(find.byKey(const Key('image-s-pending')), findsNothing);
           expect(
-            backend.where('GET', 'conversations/c1/messages/s-pending/attachment'),
+            backend.where(
+              'GET',
+              'conversations/c1/messages/s-pending/attachment',
+            ),
             isEmpty,
           );
 
@@ -801,7 +867,10 @@ void main() {
           expect(find.text('media_infected'), findsNothing);
           expect(find.text('Segue anexo'), findsOneWidget);
           expect(
-            backend.where('GET', 'conversations/c1/messages/s-infected/attachment'),
+            backend.where(
+              'GET',
+              'conversations/c1/messages/s-infected/attachment',
+            ),
             isEmpty,
           );
 
@@ -874,7 +943,10 @@ void main() {
 
         // Images fetch eagerly and map 409/422 immediately.
         expect(find.byKey(const Key('mediaScanPending-img-p')), findsOneWidget);
-        expect(find.byKey(const Key('mediaScanInfected-img-i')), findsOneWidget);
+        expect(
+          find.byKey(const Key('mediaScanInfected-img-i')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('imageRetry-img-p')), findsNothing);
         expect(find.byKey(const Key('imageRetry-img-i')), findsNothing);
 
@@ -886,7 +958,10 @@ void main() {
 
         await tester.tap(find.byKey(const Key('fileChip-doc-i')));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.byKey(const Key('mediaScanInfected-doc-i')), findsOneWidget);
+        expect(
+          find.byKey(const Key('mediaScanInfected-doc-i')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('fileChip-doc-i')), findsNothing);
         expect(platform.saved, isEmpty);
 
@@ -898,7 +973,10 @@ void main() {
 
         await tester.tap(find.byKey(const Key('audioToggle-aud-i')));
         await tester.pump(const Duration(milliseconds: 100));
-        expect(find.byKey(const Key('mediaScanInfected-aud-i')), findsOneWidget);
+        expect(
+          find.byKey(const Key('mediaScanInfected-aud-i')),
+          findsOneWidget,
+        );
         expect(find.byKey(const Key('audioToggle-aud-i')), findsNothing);
         expect(platform.audios, isEmpty);
       },
@@ -926,7 +1004,10 @@ void main() {
         await pumpInbox(tester, controller);
         await openC1(tester);
 
-        expect(find.byKey(const Key('mediaScanPending-m-scan')), findsOneWidget);
+        expect(
+          find.byKey(const Key('mediaScanPending-m-scan')),
+          findsOneWidget,
+        );
         expect(
           backend.where('GET', 'conversations/c1/messages/m-scan/attachment'),
           isEmpty,
