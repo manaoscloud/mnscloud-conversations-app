@@ -224,6 +224,8 @@
   "uploadingFile": "Sending file…",
   "mediaDownloading": "Downloading media…",
   "mediaUnavailable": "Media unavailable",
+  "mediaScanPending": "Checking antivirus…",
+  "mediaScanInfected": "File blocked by the antivirus",
   "mediaLoadFailed": "Could not load the file.",
   "mediaDownload": "Download",
   "mediaClose": "Close",

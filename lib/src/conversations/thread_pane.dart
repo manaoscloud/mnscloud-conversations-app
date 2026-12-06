@@ -431,7 +431,10 @@ class MessageBubble extends StatelessWidget {
                   ],
                 ],
               ),
-              if (failed && message.error != null)
+              if (failed &&
+                  message.error != null &&
+                  !(message.mediaScanInfected &&
+                      message.error == 'media_infected'))
                 Text(
                   message.error!,
                   style: theme.textTheme.labelSmall?.copyWith(

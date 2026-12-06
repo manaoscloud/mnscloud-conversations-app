@@ -198,6 +198,8 @@
   "uploadingFile": "Enviando archivo…",
   "mediaDownloading": "Descargando medio…",
   "mediaUnavailable": "Medio no disponible",
+  "mediaScanPending": "Verificando antivirus…",
+  "mediaScanInfected": "Archivo bloqueado por el antivirus",
   "mediaLoadFailed": "No se pudo cargar el archivo.",
   "mediaDownload": "Descargar",
   "mediaClose": "Cerrar",

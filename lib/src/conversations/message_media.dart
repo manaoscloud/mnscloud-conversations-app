@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
+import '../core/api_client.dart';
 import '../core/media_platform.dart';
 import 'inbox_controller.dart';
 import 'models.dart';
@@ -14,8 +15,27 @@ typedef AttachmentLoader =
       String messageUuid,
     );
 
-/// The media part of a message bubble: image thumbnail, audio player, file chip, or the import
-/// states ("Baixando mídia…", "Mídia indisponível"). Bytes come through the authenticated proxy
+/// Antivirus status reported by the attachment proxy (`409 FILE_SCAN_PENDING` /
+/// `422 FILE_SCAN_INFECTED`).
+enum MediaScanError { pending, infected }
+
+/// Maps a proxy [ApiException] to its antivirus state, or null for any other error.
+MediaScanError? mediaScanErrorOf(Object? error) {
+  if (error is! ApiException) return null;
+  if (error.code == fileScanPendingCode ||
+      (error.status == 409 && error.code == null)) {
+    return MediaScanError.pending;
+  }
+  if (error.code == fileInfectedCode ||
+      (error.status == 422 && error.code == null)) {
+    return MediaScanError.infected;
+  }
+  return null;
+}
+
+/// The media part of a message bubble: image thumbnail, audio player, file chip, antivirus scan
+/// states ("Verificando antivírus…", "Arquivo bloqueado pelo antivírus"), or the import states
+/// ("Baixando mídia…", "Mídia indisponível"). Bytes come through the authenticated proxy
 /// ([AttachmentLoader]); nothing is stored outside memory.
 class MessageMedia extends StatelessWidget {
   const MessageMedia({
@@ -30,7 +50,7 @@ class MessageMedia extends StatelessWidget {
   final Color color;
 
   /// Whether the bubble still shows the text body next to the media: a caption yes, the fallback
-  /// label of audio, of an import in progress or of a failed import no.
+  /// label of audio, of an import in progress, of a failed import, or of a scan-blocked media no.
   static bool showsBody(MessageItem message) {
     if (!message.isMediaKind) return true;
     final media = message.media;
@@ -41,27 +61,39 @@ class MessageMedia extends StatelessWidget {
           !media.isAudio &&
           message.body.trim().isNotEmpty;
     }
-    return !(message.mediaImporting || message.mediaUnavailable);
+    return !(message.mediaImporting ||
+        message.mediaUnavailable ||
+        message.mediaScanPending ||
+        message.mediaScanInfected);
   }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    if (message.mediaImporting) {
+      return _StateRow(
+        key: Key('mediaPending-${message.uuid}'),
+        icon: const SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+        text: l.mediaDownloading,
+        color: color,
+      );
+    }
+    if (message.mediaScanPending) {
+      return _ScanPendingRow(
+        key: Key('mediaScanPending-${message.uuid}'),
+        color: color,
+      );
+    }
+    if (message.mediaScanInfected) {
+      return _ScanInfectedRow(key: Key('mediaScanInfected-${message.uuid}'));
+    }
     final media = message.media;
     if (media == null) {
-      if (message.mediaImporting) {
-        return _StateRow(
-          key: Key('mediaPending-${message.uuid}'),
-          icon: const SizedBox(
-            width: 16,
-            height: 16,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-          text: l.mediaDownloading,
-          color: color,
-        );
-      }
       if (message.mediaUnavailable) {
         return _StateRow(
           key: Key('mediaFailed-${message.uuid}'),
@@ -69,6 +101,7 @@ class MessageMedia extends StatelessWidget {
           text: switch (message.error) {
             'file_too_large' || 'media_too_large' => l.noticeFileScanTooLarge,
             'infected' => l.noticeFileInfected,
+            'media_infected' => l.mediaScanInfected,
             'rejected' || 'media_invalid' => l.noticeFileScanRejected,
             _ => l.mediaUnavailable,
           },
@@ -139,6 +172,66 @@ class _StateRow extends StatelessWidget {
   }
 }
 
+class _ScanPendingRow extends StatelessWidget {
+  const _ScanPendingRow({super.key, required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return _StateRow(
+      icon: const SizedBox(
+        width: 16,
+        height: 16,
+        child: CircularProgressIndicator(strokeWidth: 2),
+      ),
+      text: l.mediaScanPending,
+      color: color,
+    );
+  }
+}
+
+class _ScanInfectedRow extends StatelessWidget {
+  const _ScanInfectedRow({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Container(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: scheme.error.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            Icons.warning_amber_rounded,
+            size: 18,
+            color: scheme.onErrorContainer,
+          ),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              l.mediaScanInfected,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: scheme.onErrorContainer,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Thumbnail of an image message; a tap opens the full-size viewer.
 class _ImageThumb extends StatefulWidget {
   const _ImageThumb({
@@ -165,7 +258,8 @@ class _ImageThumbState extends State<_ImageThumb> {
   @override
   void didUpdateWidget(_ImageThumb oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.message.uuid != widget.message.uuid) {
+    if (oldWidget.message.uuid != widget.message.uuid ||
+        oldWidget.message.mediaScanState != widget.message.mediaScanState) {
       _bytes = widget.load(widget.message.uuid);
     }
   }
@@ -179,6 +273,18 @@ class _ImageThumbState extends State<_ImageThumb> {
       future: _bytes,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          final scanError = mediaScanErrorOf(snapshot.error);
+          if (scanError == MediaScanError.pending) {
+            return _ScanPendingRow(
+              key: Key('mediaScanPending-${widget.message.uuid}'),
+              color: widget.color,
+            );
+          }
+          if (scanError == MediaScanError.infected) {
+            return _ScanInfectedRow(
+              key: Key('mediaScanInfected-${widget.message.uuid}'),
+            );
+          }
           return InkWell(
             key: Key('imageRetry-${widget.message.uuid}'),
             onTap: _retry,
@@ -311,12 +417,24 @@ class _FileChip extends StatefulWidget {
 class _FileChipState extends State<_FileChip> {
   bool _busy = false;
   bool _failed = false;
+  MediaScanError? _scanError;
+
+  @override
+  void didUpdateWidget(_FileChip oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.uuid != widget.message.uuid ||
+        oldWidget.message.mediaScanState != widget.message.mediaScanState) {
+      _scanError = null;
+      _failed = false;
+    }
+  }
 
   Future<void> _download() async {
     if (_busy) return;
     setState(() {
       _busy = true;
       _failed = false;
+      _scanError = null;
     });
     try {
       final data = await widget.load(widget.message.uuid);
@@ -325,8 +443,14 @@ class _FileChipState extends State<_FileChip> {
         widget.media.fileName,
         widget.media.contentType,
       );
-    } catch (_) {
-      if (mounted) setState(() => _failed = true);
+    } catch (error) {
+      if (mounted) {
+        final scanError = mediaScanErrorOf(error);
+        setState(() {
+          _scanError = scanError;
+          _failed = scanError == null;
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -334,6 +458,17 @@ class _FileChipState extends State<_FileChip> {
 
   @override
   Widget build(BuildContext context) {
+    if (_scanError == MediaScanError.pending) {
+      return _ScanPendingRow(
+        key: Key('mediaScanPending-${widget.message.uuid}'),
+        color: widget.color,
+      );
+    }
+    if (_scanError == MediaScanError.infected) {
+      return _ScanInfectedRow(
+        key: Key('mediaScanInfected-${widget.message.uuid}'),
+      );
+    }
     final l = AppLocalizations.of(context)!;
     final media = widget.media;
     final icon = media.isVideo
@@ -413,6 +548,17 @@ class _AudioMessageState extends State<AudioMessage> {
   StreamSubscription<void>? _sub;
   bool _loading = false;
   bool _failed = false;
+  MediaScanError? _scanError;
+
+  @override
+  void didUpdateWidget(AudioMessage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message.uuid != widget.message.uuid ||
+        oldWidget.message.mediaScanState != widget.message.mediaScanState) {
+      _scanError = null;
+      _failed = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -435,6 +581,7 @@ class _AudioMessageState extends State<AudioMessage> {
     setState(() {
       _loading = true;
       _failed = false;
+      _scanError = null;
     });
     try {
       final data = await widget.load(widget.message.uuid);
@@ -449,11 +596,13 @@ class _AudioMessageState extends State<AudioMessage> {
       });
       setState(() => _loading = false);
       await opened.play();
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        final scanError = mediaScanErrorOf(error);
         setState(() {
           _loading = false;
-          _failed = true;
+          _scanError = scanError;
+          _failed = scanError == null;
         });
       }
     }
@@ -461,6 +610,17 @@ class _AudioMessageState extends State<AudioMessage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_scanError == MediaScanError.pending) {
+      return _ScanPendingRow(
+        key: Key('mediaScanPending-${widget.message.uuid}'),
+        color: widget.color,
+      );
+    }
+    if (_scanError == MediaScanError.infected) {
+      return _ScanInfectedRow(
+        key: Key('mediaScanInfected-${widget.message.uuid}'),
+      );
+    }
     final l = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final clip = _clip;

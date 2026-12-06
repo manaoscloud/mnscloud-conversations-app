@@ -283,6 +283,7 @@ class MessageItem {
     this.error,
     this.media,
     this.importState = 'none',
+    this.mediaScanState,
   });
 
   final String uuid;
@@ -301,6 +302,10 @@ class MessageItem {
   /// `CnmMediaImportState`: none, pending (provider media being downloaded), done, failed.
   final String importState;
 
+  /// `CnmMediaScanState`: pending, clean, infected, skipped, or null (legacy / non-media, treated
+  /// as clean for display).
+  final String? mediaScanState;
+
   bool get isNote => direction == MessageDirection.internal || kind == 'note';
 
   /// Media kinds of the contract (`image|audio|video|document`).
@@ -315,6 +320,12 @@ class MessageItem {
   /// Import gave up: the message keeps its label body ("Mídia indisponível").
   bool get mediaUnavailable =>
       media == null && isMediaKind && importState == 'failed';
+
+  /// Stored media waiting for the asynchronous antivirus worker ("Verificando antivírus…").
+  bool get mediaScanPending => isMediaKind && mediaScanState == 'pending';
+
+  /// Stored media blocked by the antivirus ("Arquivo bloqueado pelo antivírus").
+  bool get mediaScanInfected => isMediaKind && mediaScanState == 'infected';
 
   static MessageItem? fromJson(dynamic json) {
     if (json is! Map) return null;
@@ -339,6 +350,7 @@ class MessageItem {
       error: _text(json, 'CnmError'),
       media: MediaInfo.fromJson(json['CnmMediaJson']),
       importState: _text(json, 'CnmMediaImportState') ?? 'none',
+      mediaScanState: _text(json, 'CnmMediaScanState'),
     );
   }
 }
@@ -346,7 +358,8 @@ class MessageItem {
 const mediaKinds = {'image', 'audio', 'video', 'document'};
 
 /// `CnmMediaJson`: `{storageBucketUUID,key,fileName,contentType,size,sha256,durationMs,voice}`.
-/// The API returns it from the upload and the client sends it back unchanged when sending.
+/// The API returns it from the upload (with optional `scan`: `pending|clean|skipped`) and the
+/// client sends it back unchanged when sending.
 class MediaInfo {
   const MediaInfo({
     required this.storageBucketUuid,
@@ -357,6 +370,7 @@ class MediaInfo {
     this.sha256,
     this.durationMs,
     this.voice = false,
+    this.scan,
   });
 
   final String storageBucketUuid;
@@ -367,6 +381,10 @@ class MediaInfo {
   final String? sha256;
   final int? durationMs;
   final bool voice;
+
+  /// Initial scan state returned by the upload endpoint (`pending`, `clean`, `skipped`), passed
+  /// back when creating the message so the DB stores `CnmMediaScanState`.
+  final String? scan;
 
   bool get isImage => contentType.startsWith('image/');
   bool get isAudio => contentType.startsWith('audio/');
@@ -404,6 +422,7 @@ class MediaInfo {
       sha256: _text(value, 'sha256'),
       durationMs: _int(value, 'durationMs'),
       voice: voice == 1 || voice == true || voice == '1',
+      scan: _text(value, 'scan'),
     );
   }
 
@@ -416,6 +435,7 @@ class MediaInfo {
     'sha256': sha256,
     'durationMs': durationMs,
     'voice': voice ? 1 : 0,
+    'scan': ?scan,
   };
 }
 

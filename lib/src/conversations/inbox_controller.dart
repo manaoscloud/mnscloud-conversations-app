@@ -18,8 +18,10 @@ const clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
 /// API code when the tenant has no usable file storage (uploads and media are impossible).
 const storageUnavailableCode = 'CONVERSATION_STORAGE_UNAVAILABLE';
 
-/// File protection codes (antivirus policy): the upload is refused and nothing is stored.
+/// File protection codes (antivirus policy): the upload is refused and nothing is stored, or the
+/// attachment proxy blocks a file while/after asynchronous antivirus scanning.
 const fileInfectedCode = 'FILE_SCAN_INFECTED';
+const fileScanPendingCode = 'FILE_SCAN_PENDING';
 const fileScanTooLargeCode = 'FILE_SCAN_TOO_LARGE';
 const fileScanRejectedCode = 'FILE_SCAN_REJECTED';
 const scanUnavailableCode = 'DOCUMENT_SCAN_UNAVAILABLE';

@@ -198,6 +198,8 @@
   "uploadingFile": "Enviando arquivo…",
   "mediaDownloading": "Baixando mídia…",
   "mediaUnavailable": "Mídia indisponível",
+  "mediaScanPending": "Verificando antivírus…",
+  "mediaScanInfected": "Arquivo bloqueado pelo antivírus",
   "mediaLoadFailed": "Não foi possível carregar o arquivo.",
   "mediaDownload": "Baixar",
   "mediaClose": "Fechar",

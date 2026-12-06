@@ -1234,6 +1234,18 @@ abstract class AppLocalizations {
   /// **'Media unavailable'**
   String get mediaUnavailable;
 
+  /// No description provided for @mediaScanPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking antivirus…'**
+  String get mediaScanPending;
+
+  /// No description provided for @mediaScanInfected.
+  ///
+  /// In en, this message translates to:
+  /// **'File blocked by the antivirus'**
+  String get mediaScanInfected;
+
   /// No description provided for @mediaLoadFailed.
   ///
   /// In en, this message translates to:

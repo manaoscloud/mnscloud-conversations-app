@@ -614,6 +614,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get mediaUnavailable => 'Media unavailable';
 
   @override
+  String get mediaScanPending => 'Checking antivirus…';
+
+  @override
+  String get mediaScanInfected => 'File blocked by the antivirus';
+
+  @override
   String get mediaLoadFailed => 'Could not load the file.';
 
   @override
