@@ -221,6 +221,7 @@
   "offlineDisabledByAdmin": "Modo sin conexión desactivado por el administrador",
   "offlineGrantExpired": "Autorización sin conexión expirada. Conéctate para ver conversaciones y enviar mensajes.",
   "offlineGrantRevokedNotice": "Autorización sin conexión revocada. Se limpiaron la caché local y los borradores.",
+  "offlineOtherTabNotice": "Modo sin conexión activo en otra pestaña o ventana",
   "offlineActionDisabled": "Requiere conexión",
   "outboxQueued": "En cola",
   "outboxSending": "Enviando",

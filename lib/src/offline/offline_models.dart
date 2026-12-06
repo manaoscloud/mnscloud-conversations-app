@@ -245,10 +245,11 @@ class OfflineGrant {
     final current = now.toUtc();
     final expires = expiresAt.toUtc();
     if (!current.isBefore(expires)) return true;
-    final total = expires.difference(issuedAt.toUtc());
-    final span = total > Duration.zero
-        ? total
-        : Duration(hours: policyGrantHours ?? OfflinePolicy.defaultGrantHours);
+    // The server keeps `issuedAt` on renewal, so `expiresAt - issuedAt` grows without bound:
+    // the policy validity is the only stable span.
+    final span = Duration(
+      hours: policyGrantHours ?? OfflinePolicy.defaultGrantHours,
+    );
     final remaining = expires.difference(current);
     return remaining.inMilliseconds < span.inMilliseconds ~/ 2;
   }

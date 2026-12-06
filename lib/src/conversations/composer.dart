@@ -230,8 +230,14 @@ class _ComposerState extends State<Composer> {
     if (controller.selected?.isWindowClosed() ?? false) {
       controller.setReplyKind(ReplyKind.note);
     }
+    // The draft is saved before an online send: a failed or interrupted send keeps the text.
     _draftDebounce?.cancel();
     _draftDebounce = null;
+    final uuid = _conversationUuid;
+    if (_draftDirty && uuid != null) {
+      _draftDirty = false;
+      await controller.saveDraft(uuid, _text.text);
+    }
     final sent = await controller.send(_text.text);
     if (sent && mounted) {
       _draftDirty = false;

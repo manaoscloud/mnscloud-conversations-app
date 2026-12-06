@@ -702,6 +702,10 @@ class AppLocalizationsPt extends AppLocalizations {
       'Autorização offline revogada. O cache local e os rascunhos foram limpos.';
 
   @override
+  String get offlineOtherTabNotice =>
+      'Modo offline ativo em outra aba ou janela';
+
+  @override
   String get offlineActionDisabled => 'Requer conexão';
 
   @override

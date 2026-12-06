@@ -94,6 +94,38 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
 - **Session expiry (`401`):** stops flushing immediately and keeps all outbox items encrypted on
   disk without wiping, ready when the same user signs in again.
 
+## Multi-tab ownership, key failures and environment switch
+
+- `IndexedDbFileSystem` keeps a per-page in-memory copy of the database file, so two tabs on the same
+  database would overwrite each other. Before reading or creating the key and before opening the
+  database, the page requests the exclusive Web Lock `mnscloud-conversations-db-<dbName>`
+  (`ifAvailable`) and holds it for the controller lifetime (a never-resolving promise, released on
+  dispose/sign-out or when the page goes away). This also settles the first-run key race.
+- A page that does not get the lock runs **online-only**: no cache, no draft persistence, no outbox,
+  queued send is not offered, and it shows "Modo offline ativo em outra aba ou janela" (pt/en/es).
+  Non-web targets keep the previous behaviour (always granted).
+- The key store distinguishes **absent** (create a key) from **unreadable** (IndexedDB error, missing
+  wrapping key, decrypt failure). On unreadable it never generates a new key and never deletes the
+  database: the page runs online-only with the same notice. A failed wrapping-key load is not
+  cached, and every IndexedDB connection the store opens is closed.
+- Environment switch: the old `OfflineController` is halted (timers and listeners stopped) before the
+  new one starts, and every send and grant call re-checks that the API client still targets the
+  controller's environment; nothing is ever sent to another environment.
+
+## Connectivity recovery and clock skew
+
+- After a network failure (status 0) with the browser still "online", the 30 s tick and page
+  visibility run a light probe (forced grant call). Success clears the flag, flushes the outbox and
+  reloads the list and the open thread silently. The grant is also re-validated once at start.
+- Renewal uses `policy.grantHours` as the span (renew when less than half remains): the server keeps
+  `issuedAt` on renewal, so `expiresAt - issuedAt` is not a stable span.
+- Clock skew: the server accepts `clientQueuedAt` within a tolerance of +-5 minutes around the grant
+  window. A device clock off by more than that sees its queued items rejected; the client does not
+  correct the clock.
+- Retry policy: only status 0, 5xx, 408 and 429 are retried (backoff up to 5 min); any other answer is a
+  definitive rejection kept for the user. A rejected item is never resent, and a revocation answer
+  rejects the remaining items of that grant before they are sent.
+
 ## Sign-out and Settings › Dispositivos offline
 
 - **Sign-out:** when unsent items exist in the outbox, the app asks for confirmation showing how

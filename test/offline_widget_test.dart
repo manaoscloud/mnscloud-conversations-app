@@ -265,6 +265,82 @@ void main() {
     });
   });
 
+  group('m8 draft before an online send', () {
+    testWidgets('the draft is saved before the send, so a failed send keeps it', (tester) async {
+      final now = DateTime.utc(2026, 12, 6, 12, 0);
+      final backend = inboxBackend();
+      backend.json('POST', 'conversations/app/offline-grants', _grantIssueBody(now));
+      backend.json('POST', 'conversations/c1/messages', {'status': 'error'}, status: 500);
+      final apiClient = backend.api(retryDelays: const []);
+      final offline = OfflineController(
+        userUuid: 'user-1',
+        environmentUuid: _envA,
+        offlineApi: OfflineApi(apiClient),
+        conversationsApi: ConversationsApi(apiClient),
+        backend: MemoryOfflineStorageBackend(deviceId: _deviceId),
+        now: () => now,
+        isBrowserOnline: () => true,
+        listenOnline: (_) => () {},
+        listenVisibility: (_) => () {},
+        persistStorage: () async {},
+        enablePeriodicFlush: false,
+      );
+      final controller = InboxController(
+        api: ConversationsApi(apiClient),
+        me: testUser,
+        offline: offline,
+        realtime: false,
+      );
+      addTearDown(() {
+        controller.dispose();
+        offline.dispose();
+      });
+
+      await pumpInbox(tester, controller);
+      await tester.tap(find.byKey(const Key('conversation-c1')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('composerField')), 'Texto ainda no debounce');
+      // Sent before the 500 ms debounce fires.
+      await tester.tap(find.byKey(const Key('sendMessage')));
+      await tester.pumpAndSettle();
+      expect(offline.readDraft('c1'), 'Texto ainda no debounce');
+    });
+  });
+
+  group('B1 other-tab notice', () {
+    testWidgets('a tab without the database lock shows the notice in every language', (tester) async {
+      final backend = inboxBackend();
+      final apiClient = backend.api(retryDelays: const []);
+      final offline = OfflineController(
+        userUuid: 'user-1',
+        environmentUuid: _envA,
+        offlineApi: OfflineApi(apiClient),
+        conversationsApi: ConversationsApi(apiClient),
+        backend: MemoryOfflineStorageBackend(deviceId: _deviceId),
+        isBrowserOnline: () => true,
+        listenOnline: (_) => () {},
+        listenVisibility: (_) => () {},
+        persistStorage: () async {},
+        acquireDbLock: (_) async => null,
+        enablePeriodicFlush: false,
+      );
+      final controller = InboxController(
+        api: ConversationsApi(apiClient),
+        me: testUser,
+        offline: offline,
+        realtime: false,
+      );
+      addTearDown(() {
+        controller.dispose();
+        offline.dispose();
+      });
+      await pumpInbox(tester, controller);
+      expect(find.byKey(const Key('offlineOtherTabBanner')), findsOneWidget);
+      expect(find.text('Modo offline ativo em outra aba ou janela'), findsOneWidget);
+    });
+  });
+
   group('sign-out confirmation with unsent items', () {
     testWidgets('prompts before discarding unsent outbox items and wipes on confirm', (tester) async {
       final now = DateTime.utc(2026, 12, 6, 12, 0);

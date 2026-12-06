@@ -1372,6 +1372,12 @@ abstract class AppLocalizations {
   /// **'Offline grant revoked. Cached conversations and drafts were cleared.'**
   String get offlineGrantRevokedNotice;
 
+  /// No description provided for @offlineOtherTabNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline mode active in another tab or window'**
+  String get offlineOtherTabNotice;
+
   /// No description provided for @offlineActionDisabled.
   ///
   /// In en, this message translates to:

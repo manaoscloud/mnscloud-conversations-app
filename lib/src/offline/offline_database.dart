@@ -291,6 +291,28 @@ class OfflineDatabase {
     }
   });
 
+  /// A fresh unfiltered first page arrived: keeps only [keepUuids], removing every other cached
+  /// conversation with its messages and draft. Outbox items are never touched.
+  Future<void> retainConversations(Set<String> keepUuids) => _write((db) {
+    final rows = db.select('SELECT uuid FROM conversations');
+    for (final row in rows) {
+      final uuid = row['uuid'] as String;
+      if (keepUuids.contains(uuid)) continue;
+      db.execute('DELETE FROM conversations WHERE uuid = ?', [uuid]);
+      db.execute('DELETE FROM messages WHERE conversation_uuid = ?', [uuid]);
+      db.execute('DELETE FROM drafts WHERE conversation_uuid = ?', [uuid]);
+    }
+  });
+
+  OutboxItem? readOutboxItem(String clientMessageId) {
+    if (_closed) return null;
+    final rows = _db.select(
+      'SELECT * FROM outbox WHERE client_message_id = ?',
+      [clientMessageId],
+    );
+    return rows.isEmpty ? null : _outboxFromRow(rows.first);
+  }
+
   List<ConversationItem> readConversations() {
     if (_closed) return const [];
     final rows = _db.select(

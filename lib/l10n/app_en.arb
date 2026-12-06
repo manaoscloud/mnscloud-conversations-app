@@ -252,6 +252,7 @@
   "offlineDisabledByAdmin": "Offline mode disabled by the administrator",
   "offlineGrantExpired": "Offline grant expired. Reconnect to view conversations and send messages.",
   "offlineGrantRevokedNotice": "Offline grant revoked. Cached conversations and drafts were cleared.",
+  "offlineOtherTabNotice": "Offline mode active in another tab or window",
   "offlineActionDisabled": "Requires connection",
   "outboxQueued": "Queued",
   "outboxSending": "Sending",

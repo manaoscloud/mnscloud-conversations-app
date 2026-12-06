@@ -10,13 +10,12 @@ import '../core/ids.dart';
 import '../pwa/pwa.dart';
 import 'offline_api.dart';
 import 'offline_database.dart';
+import 'db_lock.dart';
 import 'offline_database_name.dart';
+import 'offline_exceptions.dart';
 import 'offline_models.dart';
 import 'offline_storage.dart';
 import 'outbox_lock.dart';
-
-const _windowClosedCode = 'CONVERSATION_WINDOW_CLOSED';
-const _clientMessageConflictCode = 'CONVERSATION_CLIENT_MESSAGE_ID_CONFLICT';
 
 /// Derives a concise, non-sensitive browser/device label (max 120 chars) from the user agent.
 String deriveDeviceLabel([String? userAgent]) {
@@ -65,6 +64,8 @@ class OfflineController extends ChangeNotifier {
     void Function() Function(void Function(bool visible))? listenVisibility,
     Future<void> Function()? persistStorage,
     String Function()? deviceLabel,
+    Future<void Function()?> Function(String dbName)? acquireDbLock,
+    bool Function()? environmentIsCurrent,
     this.flushInterval = const Duration(seconds: 30),
     this.enablePeriodicFlush = true,
   }) : _backend = backend ?? defaultOfflineStorageBackend(),
@@ -74,6 +75,8 @@ class OfflineController extends ChangeNotifier {
        _listenVisibility = listenVisibility ?? browser.listenVisibility,
        _persistStorage = persistStorage ?? pwaPersistStorage,
        _deviceLabel = deviceLabel ?? deriveDeviceLabel,
+       _acquireDbLock = acquireDbLock ?? acquireExclusiveDbLock,
+       _environmentIsCurrent = environmentIsCurrent ?? (() => true),
        dbName = offlineDatabaseName(userUuid, environmentUuid) {
     _browserOnline = _isBrowserOnline();
   }
@@ -89,6 +92,11 @@ class OfflineController extends ChangeNotifier {
   final void Function() Function(void Function(bool visible)) _listenVisibility;
   final Future<void> Function() _persistStorage;
   final String Function() _deviceLabel;
+  final Future<void Function()?> Function(String dbName) _acquireDbLock;
+
+  /// False once the API client moved to another environment than [environmentUuid]: nothing of
+  /// this controller may be sent then.
+  final bool Function() _environmentIsCurrent;
   final Duration flushInterval;
   final bool enablePeriodicFlush;
 
@@ -102,6 +110,10 @@ class OfflineController extends ChangeNotifier {
   /// Invoked when cache/drafts are wiped (revocation or admin disable) so the inbox refreshes.
   void Function()? onCacheWiped;
 
+  /// Invoked after a lost connection came back and the outbox was flushed, so the inbox reloads
+  /// the list and the open thread silently.
+  Future<void> Function()? onReconnected;
+
   OfflineDatabase? _db;
   Future<void>? _startFuture;
   bool _ready = false;
@@ -112,6 +124,9 @@ class OfflineController extends ChangeNotifier {
   bool _offlineDisabledByAdmin = false;
   bool _grantRevokedNotice = false;
   bool _lockedForAuth = false;
+  bool _halted = false;
+  bool _onlineOnlyNotice = false;
+  void Function()? _releaseDbLock;
 
   String? _deviceId;
   OfflineGrant? _grant;
@@ -133,6 +148,12 @@ class OfflineController extends ChangeNotifier {
   bool get offlineDisabledByAdmin => _offlineDisabledByAdmin;
   bool get grantRevokedNotice => _grantRevokedNotice;
   bool get isLockedForAuth => _lockedForAuth;
+
+  /// Another tab/window owns the offline database, or its key could not be read: this page runs
+  /// online-only (no cache, drafts persistence or outbox) and shows a notice.
+  bool get onlineOnlyNotice => _onlineOnlyNotice;
+
+  bool get _inactive => _disposed || _halted || !_environmentIsCurrent();
 
   /// True when the local grant exists and its `expiresAt` has passed.
   bool get isGrantExpired =>
@@ -181,6 +202,19 @@ class OfflineController extends ChangeNotifier {
 
   Future<void> _init() async {
     try {
+      // Exclusive ownership BEFORE the key is read/created or the database opened: it also
+      // settles the first-run key race between tabs.
+      final release = await _acquireDbLock(dbName);
+      if (release == null) {
+        _onlineOnlyNotice = true;
+        notifyListeners();
+        return;
+      }
+      _releaseDbLock = release;
+      if (_disposed) {
+        _releaseLock();
+        return;
+      }
       final db = await OfflineDatabase.open(
         userUuid: userUuid,
         environmentUuid: environmentUuid,
@@ -209,16 +243,24 @@ class OfflineController extends ChangeNotifier {
       });
       if (enablePeriodicFlush) {
         _flushTimer = Timer.periodic(flushInterval, (_) {
-          if (!isOffline && !_lockedForAuth) {
+          if (_inactive || _lockedForAuth) return;
+          if (!isOffline || (_networkOffline && _browserOnline)) {
             unawaited(_periodicTick());
           }
         });
       }
 
       if (!isOffline) {
-        await syncGrant();
+        // Forced once at start so revocations and policy changes are seen right away.
+        await syncGrant(force: true);
         await flushOutbox();
       }
+    } on OfflineKeyUnreadableException {
+      // Never regenerate the key or delete the database: online-only for this page.
+      _ready = false;
+      _onlineOnlyNotice = true;
+      _releaseLock();
+      notifyListeners();
     } catch (_) {
       // If browser storage is completely blocked, the app stays online-only without crashing.
       _ready = false;
@@ -226,9 +268,49 @@ class OfflineController extends ChangeNotifier {
     }
   }
 
+  void _releaseLock() {
+    final release = _releaseDbLock;
+    _releaseDbLock = null;
+    release?.call();
+  }
+
+  /// Stops timers and listeners and refuses any further send (environment switch). The database
+  /// stays closed by [dispose].
+  void halt() {
+    _halted = true;
+    _flushTimer?.cancel();
+    _flushTimer = null;
+    _stopOnline?.call();
+    _stopOnline = null;
+    _stopVisibility?.call();
+    _stopVisibility = null;
+  }
+
   Future<void> _periodicTick() async {
+    if (_networkOffline) {
+      await _probeNetwork();
+      return;
+    }
     await syncGrant();
     await flushOutbox();
+  }
+
+  /// Only the network-failure flag is set (the browser says it is online): a light forced grant
+  /// call proves the API is back; success clears the flag, flushes and reloads.
+  Future<void> _probeNetwork() async {
+    if (_inactive || !_ready || _lockedForAuth || !_browserOnline) return;
+    if (!_networkOffline) return;
+    await syncGrant(force: true);
+    if (_networkOffline || _inactive) return;
+    notifyListeners();
+    await _afterReconnect();
+  }
+
+  Future<void> _afterReconnect() async {
+    await flushOutbox();
+    if (_inactive) return;
+    final hook = onReconnected;
+    if (hook != null) await hook();
   }
 
   void _handleOnlineChanged(bool online) {
@@ -243,15 +325,20 @@ class OfflineController extends ChangeNotifier {
   }
 
   Future<void> _onRegainedConnection() async {
-    if (_disposed || !_ready) return;
+    if (_inactive || !_ready) return;
     await _db?.resetFailedBackoff();
     await syncGrant();
-    await flushOutbox();
+    await _afterReconnect();
   }
 
   /// Called when the browser tab becomes visible again.
   Future<void> handleVisibilityVisible() async {
-    if (_disposed || !_ready || isOffline) return;
+    if (_inactive || !_ready || _lockedForAuth) return;
+    if (_networkOffline && _browserOnline) {
+      await _probeNetwork();
+      return;
+    }
+    if (isOffline) return;
     await syncGrant();
     await flushOutbox();
   }
@@ -286,7 +373,7 @@ class OfflineController extends ChangeNotifier {
   Future<void> syncGrant({bool force = false}) async {
     final db = _db;
     final id = _deviceId;
-    if (_disposed || !_ready || db == null || id == null || _lockedForAuth) {
+    if (_inactive || !_ready || db == null || id == null || _lockedForAuth) {
       return;
     }
     if (!_browserOnline && !force) return;
@@ -309,12 +396,13 @@ class OfflineController extends ChangeNotifier {
 
       final prev = result.previous;
       final localUuid = _grant?.uuid;
+      // Only this device's own grant counts: a null local grant (already revoked and cleared by
+      // handleLocalGrantRevoked) or another grant uuid never wipes again.
       final revoked =
           prev != null &&
           prev.isRevoked &&
-          (localUuid == null ||
-              prev.uuid == localUuid ||
-              localUuid != result.grant.uuid);
+          localUuid != null &&
+          prev.uuid == localUuid;
       if (revoked) {
         await db.applyGrantRevocation(code: offlineGrantRevokedCode);
         _syncedAt = null;
@@ -367,7 +455,13 @@ class OfflineController extends ChangeNotifier {
 
   // ---- Cache (conversations and messages) ---------------------------------------------------
 
-  Future<void> cacheConversations(List<ConversationItem> items) async {
+  /// Caches a fresh first page. With [replace] (an unfiltered full refresh) the cached set
+  /// becomes exactly this page: conversations absent from it are removed with their messages and
+  /// drafts.
+  Future<void> cacheConversations(
+    List<ConversationItem> items, {
+    bool replace = false,
+  }) async {
     final db = _db;
     if (!_ready || db == null || db.isClosed || _offlineDisabledByAdmin) return;
     final syncedAt = _now().toUtc();
@@ -376,6 +470,9 @@ class OfflineController extends ChangeNotifier {
       syncedAt: syncedAt,
       maxConversations: _policy.maxConversations,
     );
+    if (replace) {
+      await db.retainConversations({for (final item in items) item.uuid});
+    }
     _syncedAt = syncedAt;
     notifyListeners();
   }
@@ -540,9 +637,17 @@ class OfflineController extends ChangeNotifier {
       return;
     }
     final due = db.readDueOutbox(_now());
-    for (final item in due) {
-      if (_disposed || db.isClosed || _lockedForAuth || _offlineDisabledByAdmin) {
+    for (final snapshot in due) {
+      if (_inactive || db.isClosed || _lockedForAuth || _offlineDisabledByAdmin) {
         return;
+      }
+      // Re-read: a revocation or wipe earlier in this loop may have rejected or removed it, and
+      // a rejected item is never sent again.
+      final item = db.readOutboxItem(snapshot.clientMessageId);
+      if (item == null ||
+          (item.state != OutboxState.queued &&
+              item.state != OutboxState.failed)) {
+        continue;
       }
       await db.updateOutboxState(
         item.clientMessageId,
@@ -611,7 +716,7 @@ class OfflineController extends ChangeNotifier {
           notifyListeners();
           continue;
         }
-        if (_isDefinitiveRejection(error)) {
+        if (!_isRetryable(error)) {
           await db.updateOutboxState(
             item.clientMessageId,
             state: OutboxState.rejected,
@@ -643,20 +748,15 @@ class OfflineController extends ChangeNotifier {
     }
   }
 
-  static bool _isDefinitiveRejection(ApiException error) {
-    final code = error.code;
-    if (code == _windowClosedCode ||
-        code == offlineGrantRevokedCode ||
-        code == offlineGrantExpiredCode ||
-        code == offlineGrantInvalidCode ||
-        code == authorInvalidCode ||
-        code == _clientMessageConflictCode) {
-      return true;
-    }
-    return error.status == 400 ||
-        error.status == 403 ||
-        error.status == 404 ||
-        error.status == 422;
+  /// Only a lost connection (status 0), a server error (5xx), 408 and 429 are retried; any other
+  /// answer (400/403/404/409/422, ...) is a definitive rejection kept for the user.
+  static bool _isRetryable(ApiException error) {
+    final status = error.status;
+    return error.isNetwork ||
+        status == 0 ||
+        status >= 500 ||
+        status == 408 ||
+        status == 429;
   }
 
   /// Removes `sent` outbox items after the thread reloaded from the server (deduped by
@@ -718,7 +818,28 @@ class OfflineController extends ChangeNotifier {
       }
     }
     if (rejected == null) return null;
-    final grantUuid = _grant?.uuid ?? rejected.grantUuid;
+    final active = _grant;
+    if (!canQueueOffline || active == null) {
+      // No valid grant to queue under (revoked, expired or disabled): when the connection is up
+      // the note goes straight to the API; otherwise nothing is sent and the item stays.
+      if (isOffline || _inactive || _lockedForAuth) return null;
+      try {
+        await conversationsApi.sendMessage(
+          rejected.conversationUuid,
+          note: true,
+          body: rejected.body,
+          clientMessageId: newUuidV4(),
+        );
+      } on ApiException {
+        return null;
+      }
+      await db.deleteOutboxItem(rejectedClientMessageId);
+      notifyListeners();
+      final hook = onMessageSent;
+      if (hook != null) await hook(rejected.conversationUuid);
+      return null;
+    }
+    final grantUuid = active.uuid;
     final note = OutboxItem(
       clientMessageId: newUuidV4(),
       conversationUuid: rejected.conversationUuid,
@@ -759,10 +880,12 @@ class OfflineController extends ChangeNotifier {
     _ready = false;
     if (db != null) {
       await db.wipeAndClose(deleteKey: true);
-    } else {
+    } else if (_releaseDbLock != null) {
+      // Only the tab that owns the database may delete it.
       await _backend.delete(dbName);
       await _backend.deleteKey(dbName);
     }
+    _releaseLock();
     notifyListeners();
   }
 
@@ -773,6 +896,7 @@ class OfflineController extends ChangeNotifier {
     _stopOnline?.call();
     _stopVisibility?.call();
     _db?.close();
+    _releaseLock();
     super.dispose();
   }
 }

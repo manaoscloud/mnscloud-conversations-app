@@ -20,6 +20,18 @@ class OfflineStatusBanner extends StatelessWidget {
     final scheme = theme.colorScheme;
     final banners = <Widget>[];
 
+    if (controller.offlineOnlyNotice) {
+      banners.add(
+        _BannerRow(
+          key: const Key('offlineOtherTabBanner'),
+          icon: Icons.tab_outlined,
+          background: scheme.secondaryContainer,
+          foreground: scheme.onSecondaryContainer,
+          text: l.offlineOtherTabNotice,
+        ),
+      );
+    }
+
     if (controller.offlineDisabledByAdmin) {
       banners.add(
         _BannerRow(

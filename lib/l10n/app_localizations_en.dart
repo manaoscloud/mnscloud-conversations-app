@@ -691,6 +691,10 @@ class AppLocalizationsEn extends AppLocalizations {
       'Offline grant revoked. Cached conversations and drafts were cleared.';
 
   @override
+  String get offlineOtherTabNotice =>
+      'Offline mode active in another tab or window';
+
+  @override
   String get offlineActionDisabled => 'Requires connection';
 
   @override

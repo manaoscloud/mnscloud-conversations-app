@@ -8,7 +8,9 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mnscloud_conversations_app/src/offline/db_lock_web.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_database.dart';
+import 'package:mnscloud_conversations_app/src/offline/offline_exceptions.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_database_name.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_models.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_storage_web.dart';
@@ -126,6 +128,46 @@ void main() {
     reopened.close();
     await secondBackend.closeFileSystem(dbName);
   });
+
+  test('B1: only one owner of the database lock; release hands it over', () async {
+    final name = 'lock-test-${DateTime.now().microsecondsSinceEpoch}';
+    final first = await acquireExclusiveDbLock(name);
+    expect(first, isNotNull);
+    expect(await acquireExclusiveDbLock(name), isNull);
+    expect(await acquireExclusiveDbLock('other-$name'), isNotNull);
+    first!();
+    await Future<void>.delayed(const Duration(milliseconds: 50));
+    final again = await acquireExclusiveDbLock(name);
+    expect(again, isNotNull);
+    again!();
+  });
+
+  test('m6: absent key reads null; unreadable key throws and is never replaced', () async {
+    final keyStore = WebKeyStore(dbName: 'mnscloud_conversations_keys_test');
+    expect(await keyStore.readWrappedKey('db-a'), isNull);
+    final hex = 'ab' * 32;
+    await keyStore.writeWrappedKey('db-a', hex);
+    expect(await keyStore.readWrappedKey('db-a'), hex);
+    // A fresh store (page reload) reads it back through the persisted wrapping key.
+    expect(
+      await WebKeyStore(dbName: 'mnscloud_conversations_keys_test').readWrappedKey('db-a'),
+      hex,
+    );
+
+    await _putEntry('mnscloud_conversations_keys_test', 'dbkey:db-a', 'garbage.notbase64');
+    final fresh = WebKeyStore(dbName: 'mnscloud_conversations_keys_test');
+    await expectLater(
+      fresh.readWrappedKey('db-a'),
+      throwsA(isA<OfflineKeyUnreadableException>()),
+    );
+    // Still unreadable on the next call: nothing was regenerated or cached as absent.
+    await expectLater(
+      fresh.readWrappedKey('db-a'),
+      throwsA(isA<OfflineKeyUnreadableException>()),
+    );
+    await _deleteIndexedDb('mnscloud_conversations_keys_test');
+  });
+
 }
 
 Future<void> _deleteIndexedDb(String name) async {
@@ -180,4 +222,16 @@ Future<JSAny?> _idbRequest(JSObject request) {
     }
   }).toJS;
   return completer.future;
+}
+
+Future<void> _putEntry(String dbName, String key, String value) async {
+  final factory = globalContext['indexedDB'] as JSObject;
+  final db = await _idbRequest(factory.callMethod<JSObject>('open'.toJS, dbName.toJS)) as JSObject;
+  try {
+    final tx = db.callMethod<JSObject>('transaction'.toJS, 'entries'.toJS, 'readwrite'.toJS);
+    final store = tx.callMethod<JSObject>('objectStore'.toJS, 'entries'.toJS);
+    await _idbRequest(store.callMethod<JSObject>('put'.toJS, value.toJS, key.toJS));
+  } finally {
+    db.callMethod('close'.toJS);
+  }
 }

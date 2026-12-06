@@ -5,6 +5,7 @@ import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'offline_database_name.dart';
+import 'offline_exceptions.dart';
 
 /// IndexedDB-backed key store for the web offline database (pattern of PhoneWeb `WebCipher`).
 ///
@@ -30,17 +31,20 @@ class WebKeyStore {
 
   final String dbName;
 
-  Future<JSObject?>? _existingKey;
-  Future<JSObject?>? _creatingKey;
-
+  /// Returns the stored key, `null` when it is **absent**, and throws
+  /// [OfflineKeyUnreadableException] when it exists but cannot be read (IndexedDB error, missing
+  /// wrapping key or decrypt failure).
   Future<String?> readWrappedKey(String databaseName) async {
+    final String? sealed;
     try {
-      final sealed = await _readEntry('dbkey:$databaseName');
-      if (sealed == null) return null;
-      return await _decrypt(sealed);
+      sealed = await _readEntry('dbkey:$databaseName', strict: true);
     } catch (_) {
-      return null;
+      throw const OfflineKeyUnreadableException('indexeddb');
     }
+    if (sealed == null) return null;
+    final plain = await _decrypt(sealed);
+    if (plain == null) throw const OfflineKeyUnreadableException('decrypt');
+    return plain;
   }
 
   Future<void> writeWrappedKey(String databaseName, String keyHex) async {
@@ -68,15 +72,15 @@ class WebKeyStore {
     }
     final fresh = generateRandomHex(16);
     try {
-      final db = await _openDb();
-      if (db == null) return fresh;
-      await _request(
-        _objectStore(
-          db,
-          _entriesStore,
-          'readwrite',
-        ).callMethod<JSObject>('add'.toJS, fresh.toJS, _deviceIdKey.toJS),
-      );
+      await _withDb((db) async {
+        await _request(
+          _objectStore(
+            db,
+            _entriesStore,
+            'readwrite',
+          ).callMethod<JSObject>('add'.toJS, fresh.toJS, _deviceIdKey.toJS),
+        );
+      });
       return fresh;
     } catch (_) {
       // Another tab wrote its id first, or storage is read-only.
@@ -114,28 +118,31 @@ class WebKeyStore {
     }
   }
 
+  /// The non-extractable wrapping key. A failed load (IndexedDB error) throws and is never
+  /// cached; an absent key returns `null` (also not cached: another tab may create it).
   Future<JSObject?> _wrappingKey({required bool create}) async {
-    final existing = await (_existingKey ??= _loadWrappingKey());
-    if (existing != null || !create) return existing;
-    JSObject? key;
-    try {
-      key = await (_creatingKey ??= _createWrappingKey());
-    } catch (_) {
-      _creatingKey = null;
-      rethrow;
+    final cached = _existingKey;
+    if (cached != null) return cached;
+    final loaded = await _loadWrappingKey();
+    if (loaded != null) {
+      _existingKey = loaded;
+      return loaded;
     }
-    if (key == null) {
+    if (!create) return null;
+    final key = await (_creatingKey ??= _createWrappingKey().whenComplete(() {
       _creatingKey = null;
-    } else {
-      _existingKey = Future.value(key);
-    }
+    }));
+    if (key != null) _existingKey = key;
     return key;
   }
 
+  JSObject? _existingKey;
+  Future<JSObject?>? _creatingKey;
+
   Future<JSObject?> _loadWrappingKey() async {
+    final db = await _openDb();
+    if (db == null) throw StateError('IndexedDB unavailable');
     try {
-      final db = await _openDb();
-      if (db == null) return null;
       final found = await _request(
         _objectStore(
           db,
@@ -144,14 +151,12 @@ class WebKeyStore {
         ).callMethod<JSObject>('get'.toJS, _wrappingKeyId.toJS),
       );
       return found != null && found.isA<JSObject>() ? found as JSObject : null;
-    } catch (_) {
-      return null;
+    } finally {
+      _close(db);
     }
   }
 
   Future<JSObject?> _createWrappingKey() async {
-    final db = await _openDb();
-    if (db == null) return null;
     final algorithm = JSObject();
     algorithm['name'] = 'AES-GCM'.toJS;
     algorithm['length'] = 256.toJS;
@@ -163,13 +168,15 @@ class WebKeyStore {
             ])
             as JSObject;
     try {
-      await _request(
-        _objectStore(
-          db,
-          _keysStore,
-          'readwrite',
-        ).callMethod<JSObject>('add'.toJS, key, _wrappingKeyId.toJS),
-      );
+      await _withDb((db) async {
+        await _request(
+          _objectStore(
+            db,
+            _keysStore,
+            'readwrite',
+          ).callMethod<JSObject>('add'.toJS, key, _wrappingKeyId.toJS),
+        );
+      });
       return key;
     } catch (_) {
       // Another tab stored its wrapping key first.
@@ -177,31 +184,46 @@ class WebKeyStore {
     }
   }
 
-  Future<String?> _readEntry(String key) async {
+  /// Opens the store, runs [action] and always closes the connection.
+  Future<T> _withDb<T>(Future<T> Function(JSObject db) action) async {
+    final db = await _openDb();
+    if (db == null) throw StateError('IndexedDB unavailable');
     try {
-      final db = await _openDb();
-      if (db == null) return null;
-      final found = await _request(
-        _objectStore(
-          db,
-          _entriesStore,
-          'readonly',
-        ).callMethod<JSObject>('get'.toJS, key.toJS),
-      );
-      if (found != null && found.isA<JSString>()) {
-        return (found as JSString).toDart;
-      }
-      return null;
+      return await action(db);
+    } finally {
+      _close(db);
+    }
+  }
+
+  void _close(JSObject db) {
+    try {
+      db.callMethod('close'.toJS);
+    } catch (_) {}
+  }
+
+  /// Reads a string entry. [strict] makes IndexedDB failures throw instead of reading as absent.
+  Future<String?> _readEntry(String key, {bool strict = false}) async {
+    try {
+      return await _withDb((db) async {
+        final found = await _request(
+          _objectStore(
+            db,
+            _entriesStore,
+            'readonly',
+          ).callMethod<JSObject>('get'.toJS, key.toJS),
+        );
+        if (found != null && found.isA<JSString>()) {
+          return (found as JSString).toDart;
+        }
+        return null;
+      });
     } catch (_) {
+      if (strict) rethrow;
       return null;
     }
   }
 
-  Future<void> _putEntry(String key, String value) async {
-    final db = await _openDb();
-    if (db == null) {
-      throw StateError('IndexedDB unavailable');
-    }
+  Future<void> _putEntry(String key, String value) => _withDb((db) async {
     await _request(
       _objectStore(
         db,
@@ -209,11 +231,9 @@ class WebKeyStore {
         'readwrite',
       ).callMethod<JSObject>('put'.toJS, value.toJS, key.toJS),
     );
-  }
+  });
 
-  Future<void> _deleteEntry(String key) async {
-    final db = await _openDb();
-    if (db == null) return;
+  Future<void> _deleteEntry(String key) => _withDb((db) async {
     await _request(
       _objectStore(
         db,
@@ -221,7 +241,7 @@ class WebKeyStore {
         'readwrite',
       ).callMethod<JSObject>('delete'.toJS, key.toJS),
     );
-  }
+  });
 
   JSObject _gcm(List<int> iv) {
     final params = JSObject();

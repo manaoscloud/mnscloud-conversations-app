@@ -703,6 +703,10 @@ class AppLocalizationsEs extends AppLocalizations {
       'Autorización sin conexión revocada. Se limpiaron la caché local y los borradores.';
 
   @override
+  String get offlineOtherTabNotice =>
+      'Modo sin conexión activo en otra pestaña o ventana';
+
+  @override
   String get offlineActionDisabled => 'Requiere conexión';
 
   @override

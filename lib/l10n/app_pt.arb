@@ -221,6 +221,7 @@
   "offlineDisabledByAdmin": "Offline desativado pelo administrador",
   "offlineGrantExpired": "Autorização offline expirada. Reconecte-se para ver conversas e enviar mensagens.",
   "offlineGrantRevokedNotice": "Autorização offline revogada. O cache local e os rascunhos foram limpos.",
+  "offlineOtherTabNotice": "Modo offline ativo em outra aba ou janela",
   "offlineActionDisabled": "Requer conexão",
   "outboxQueued": "Na fila",
   "outboxSending": "Enviando",

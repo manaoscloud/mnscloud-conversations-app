@@ -174,6 +174,9 @@ class _AppShellState extends State<AppShell> {
     conversationsApi: ConversationsApi(_session.api),
     backend: widget.offlineBackend,
     enablePeriodicFlush: widget.realtime,
+    // The API client already points at the new environment when the old controller is still
+    // alive: nothing of it may be sent there.
+    environmentIsCurrent: () => _session.environment?.uuid == environmentUuid,
   );
 
   InboxController _createInbox() => InboxController(
@@ -382,6 +385,8 @@ class _AppShellState extends State<AppShell> {
     final previous = _inbox;
     final previousOffline = _offline;
     final previousPresence = _presence;
+    // Stop the old offline controller first: timers, listeners and any further send.
+    previousOffline.halt();
     previous.removeListener(_syncBadge);
     setState(() {
       _presence = _createPresence();

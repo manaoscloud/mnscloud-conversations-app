@@ -93,6 +93,7 @@ class InboxController extends ChangeNotifier {
       offlineCtrl.addListener(_onOfflineChanged);
       offlineCtrl.onMessageSent = _onOutboxMessageSent;
       offlineCtrl.onCacheWiped = _onOfflineCacheWiped;
+      offlineCtrl.onReconnected = _onOfflineReconnected;
     }
   }
 
@@ -179,6 +180,9 @@ class InboxController extends ChangeNotifier {
   bool get isOfflineGrantExpired => offline?.isGrantExpired ?? false;
   bool get canUseOfflineCache => offline?.canUseOfflineCache ?? false;
   bool get canQueueOffline => offline?.canQueueOffline ?? false;
+
+  /// Another tab/window owns the offline database (or its key is unreadable): online-only page.
+  bool get offlineOnlyNotice => offline?.onlineOnlyNotice ?? false;
   bool get grantRevokedNotice => offline?.grantRevokedNotice ?? false;
   DateTime? get lastSyncedAt => offline?.syncedAt;
   bool get isSyncedDataOld => offline?.isSyncedDataOld ?? false;
@@ -232,6 +236,15 @@ class InboxController extends ChangeNotifier {
       _messages = const [];
     }
     notifyListeners();
+  }
+
+  /// The connection came back and the outbox was flushed: refresh the list and the open thread.
+  Future<void> _onOfflineReconnected() async {
+    if (_disposed) return;
+    await Future.wait([
+      loadList(silent: true),
+      if (_selected != null) loadThread(silent: true),
+    ]);
   }
 
   Future<void> _onOutboxMessageSent(String conversationUuid) async {
@@ -366,7 +379,15 @@ class InboxController extends ChangeNotifier {
       for (final item in items) {
         _noteAssignee(item);
       }
-      unawaited(offlineCtrl?.cacheConversations(items));
+      unawaited(
+        offlineCtrl?.cacheConversations(
+          items,
+          replace:
+              _tab == InboxTab.all &&
+              _search.isEmpty &&
+              (_accountUuid == null || _accountUuid!.isEmpty),
+        ),
+      );
       final open = _selected;
       if (open != null) {
         for (final item in items) {
@@ -637,26 +658,6 @@ class InboxController extends ChangeNotifier {
     final note = _replyKind == ReplyKind.note;
     final offlineCtrl = offline;
 
-    if (offlineCtrl != null && offlineCtrl.isOffline) {
-      if (!offlineCtrl.canQueueOffline) {
-        _emit(InboxNotice.sendFailed);
-        return false;
-      }
-      try {
-        await offlineCtrl.enqueue(
-          conversationUuid: conversation.uuid,
-          note: note,
-          body: body,
-        );
-        _pending = null;
-        notifyListeners();
-        return true;
-      } on OutboxFullException catch (error) {
-        _emit(InboxNotice.outboxFull, '${error.limit}');
-        return false;
-      }
-    }
-
     final pending = _pending;
     final draft =
         pending != null &&
@@ -665,6 +666,35 @@ class InboxController extends ChangeNotifier {
             pending.note == note
         ? pending
         : _PendingMessage(conversation.uuid, body, note, newUuidV4());
+
+    if (offlineCtrl != null && offlineCtrl.isOffline) {
+      if (!offlineCtrl.canQueueOffline) {
+        _emit(InboxNotice.sendFailed);
+        return false;
+      }
+      // Same guard and same clientMessageId as the online path: a double tap or a repeating
+      // Enter can never enqueue the message twice.
+      _pending = draft;
+      _sending = true;
+      notifyListeners();
+      try {
+        await offlineCtrl.enqueue(
+          conversationUuid: conversation.uuid,
+          note: note,
+          body: body,
+          clientMessageId: draft.clientMessageId,
+        );
+        if (identical(_pending, draft)) _pending = null;
+        return true;
+      } on OutboxFullException catch (error) {
+        _emit(InboxNotice.outboxFull, '${error.limit}');
+        return false;
+      } finally {
+        _sending = false;
+        notifyListeners();
+      }
+    }
+
     _pending = draft;
     _sending = true;
     notifyListeners();
@@ -1043,6 +1073,9 @@ class InboxController extends ChangeNotifier {
       }
       if (identical(offlineCtrl.onCacheWiped, _onOfflineCacheWiped)) {
         offlineCtrl.onCacheWiped = null;
+      }
+      if (identical(offlineCtrl.onReconnected, _onOfflineReconnected)) {
+        offlineCtrl.onReconnected = null;
       }
     }
     _watcher?.dispose();
