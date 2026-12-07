@@ -1,0 +1,18 @@
+{
+  "product": "mnscloud-conversations-app",
+  "repository": "manaoscloud/mnscloud-conversations-app",
+  "channels": {
+    "stable": {
+      "version": "0.1.10",
+      "ref": "v0.1.10",
+      "releasedAt": "2026-12-07T03:08:16Z",
+      "minimumVersion": "0.1.0",
+      "artifact": {
+        "name": "mnscloud-conversations-app-web-v0.1.10.tar.gz",
+        "sha256": "c112bb93cadd69d410a720343f92de229bc62bfa0d46e0efb3c203006994ec31",
+        "sizeBytes": 14993882,
+        "contentType": "application/gzip"
+      }
+    }
+  }
+}
