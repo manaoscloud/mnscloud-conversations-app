@@ -308,6 +308,65 @@ void main() {
     });
   });
 
+  group('send offline then echo of the text field', () {
+    testWidgets('a send inside the debounce window leaves the outbox item and no draft, even after an echo', (tester) async {
+      final now = DateTime.utc(2026, 12, 6, 12, 0);
+      final backend = inboxBackend();
+      backend.json('POST', 'conversations/app/offline-grants', _grantIssueBody(now));
+      final apiClient = backend.api(retryDelays: const []);
+      void Function(bool)? onlineListener;
+      final offline = OfflineController(
+        userUuid: 'user-1',
+        environmentUuid: _envA,
+        offlineApi: OfflineApi(apiClient),
+        conversationsApi: ConversationsApi(apiClient),
+        backend: MemoryOfflineStorageBackend(deviceId: _deviceId),
+        now: () => now,
+        isBrowserOnline: () => true,
+        listenOnline: (fn) {
+          onlineListener = fn;
+          return () {};
+        },
+        listenVisibility: (_) => () {},
+        persistStorage: () async {},
+        enablePeriodicFlush: false,
+      );
+      final controller = InboxController(
+        api: ConversationsApi(apiClient),
+        me: testUser,
+        offline: offline,
+        realtime: false,
+      );
+      addTearDown(() {
+        controller.dispose();
+        offline.dispose();
+      });
+      await pumpInbox(tester, controller);
+      await tester.tap(find.byKey(const Key('conversation-c1')));
+      await tester.pumpAndSettle();
+      onlineListener!(false);
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byKey(const Key('composerField')), 'Enviada rápido');
+      await tester.tap(find.byKey(const Key('sendMessage'))); // before the 500 ms debounce
+      await tester.pumpAndSettle();
+      expect(offline.outboxFor('c1').map((i) => i.body), ['Enviada rápido']);
+      expect(offline.readDraft('c1'), isNull);
+
+      // The text field echoes the sent text after the clear: no debounce may save it as a draft.
+      await tester.enterText(find.byKey(const Key('composerField')), 'Enviada rápido');
+      await tester.pump(const Duration(milliseconds: 900));
+      await tester.pumpAndSettle();
+      expect(offline.readDraft('c1'), isNull);
+      expect(offline.outboxFor('c1'), hasLength(1));
+
+      // Typing something else is a normal draft again.
+      await tester.enterText(find.byKey(const Key('composerField')), 'Outra coisa');
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(offline.readDraft('c1'), 'Outra coisa');
+    });
+  });
+
   group('B1 other-tab notice', () {
     testWidgets('a tab without the database lock shows the notice in every language', (tester) async {
       final backend = inboxBackend();

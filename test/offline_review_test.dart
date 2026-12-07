@@ -807,6 +807,37 @@ void main() {
     });
   });
 
+  group('durable ordered writes', () {
+    test('a draft equal to a queued outbox text is never stored', () async {
+      final h = _Harness(_backend());
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      await h.goOffline();
+      await h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'Texto');
+      await h.offline.saveDraft('c1', 'Texto');
+      expect(h.offline.readDraft('c1'), isNull);
+      await h.offline.saveDraft('c1', 'Texto diferente');
+      expect(h.offline.readDraft('c1'), 'Texto diferente');
+    });
+
+    test('flushes never overlap and each write returns only after its own flush', () async {
+      final storage = _SlowFlushBackend();
+      final h = _Harness(_backend(), storage: storage);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      storage.flushes.clear();
+      storage.completed = 0;
+      await h.goOffline();
+      final a = h.offline.saveDraft('c1', 'um');
+      final b = h.offline.saveDraft('c2', 'dois');
+      final c = h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'tres');
+      await Future.wait([a, b, c]);
+      expect(storage.maxConcurrent, 1, reason: 'one flush at a time');
+      expect(storage.flushes.length, greaterThanOrEqualTo(3));
+      expect(storage.completed, storage.flushes.length);
+    });
+  });
+
   group('inbox', () {
     Future<(_Harness, InboxController)> inboxFor(
       FakeBackend backend, {
@@ -1008,5 +1039,25 @@ class _FakeChannel implements OwnerChannel {
   void close() {
     _bus._channels.remove(this);
     unawaited(_controller.close());
+  }
+}
+
+/// Memory backend whose flushes are slow and counted: proves flushes run one at a time.
+class _SlowFlushBackend extends MemoryOfflineStorageBackend {
+  _SlowFlushBackend() : super(deviceId: _deviceId);
+
+  final List<int> flushes = [];
+  int running = 0;
+  int maxConcurrent = 0;
+  int completed = 0;
+
+  @override
+  Future<void> flush(String dbName) async {
+    flushes.add(flushes.length);
+    running++;
+    if (running > maxConcurrent) maxConcurrent = running;
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    running--;
+    completed++;
   }
 }

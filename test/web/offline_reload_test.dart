@@ -6,6 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mnscloud_conversations_app/main.dart';
 import 'package:mnscloud_conversations_app/src/app/app_locale.dart';
 import 'package:mnscloud_conversations_app/src/auth/session.dart';
+import 'package:mnscloud_conversations_app/src/offline/db_lock.dart';
+import 'package:mnscloud_conversations_app/src/offline/offline_database_name.dart';
+import 'package:mnscloud_conversations_app/src/offline/offline_storage_web.dart';
 import 'package:mnscloud_conversations_app/src/version/app_update_controller.dart';
 
 import '../support/fake_backend.dart';
@@ -74,10 +77,14 @@ void main() {
 
     // ---- Page 1: signed in, network drops, reply queued -----------------------------------
     final backend1 = _backend(sent);
-    final session1 = SessionController(backend1.api(retryDelays: const []));
+    // Each page has its own sqlite wasm instance and IndexedDB file system, like a real reload:
+    // page 2 only sees what page 1 left in IndexedDB.
+    final page1Storage = WebOfflineStorageBackend(wasmUri: Uri.base.resolve('sqlite3mc.wasm'));
+    final page2Storage = WebOfflineStorageBackend(wasmUri: Uri.base.resolve('sqlite3mc.wasm'));
+    final session1 = SessionController(backend1.api(retryDelays: const []), offlineBackend: page1Storage);
     await tester.runAsync(() async {});
     await tester.pumpWidget(
-      ConversationsApp(session: session1, updates: updates, loadBrand: false, realtime: false),
+      ConversationsApp(session: session1, updates: updates, loadBrand: false, realtime: false, offlineBackend: page1Storage),
     );
     await _settle(tester);
     await _waitFor(tester, find.byKey(const Key('conversation-c1')));
@@ -94,17 +101,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _settle(tester);
     session1.dispose();
+    // A reload frees the page's Web Locks before the next page starts; wait for that here.
+    await tester.runAsync(() async {
+      final name = offlineDatabaseName('user-1', _env);
+      for (var i = 0; i < 50; i++) {
+        final free = await acquireExclusiveDbLock(name);
+        if (free != null) {
+          free();
+          break;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    });
 
     // ---- Page 2: still offline ----------------------------------------------------------------
     final backend2 = _backend(sent)..down = true;
     final session2 = SessionController(
       backend2.api(retryDelays: const []),
+      offlineBackend: page2Storage,
       retryBase: const Duration(milliseconds: 200),
       retryMax: const Duration(milliseconds: 400),
     );
     addTearDown(session2.dispose);
     await tester.pumpWidget(
-      ConversationsApp(session: session2, updates: updates, loadBrand: false, realtime: false),
+      ConversationsApp(session: session2, updates: updates, loadBrand: false, realtime: false, offlineBackend: page2Storage),
     );
     await _settle(tester);
     expect(session2.offlineBoot, isTrue, reason: 'offline boot from the hint');

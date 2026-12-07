@@ -175,6 +175,14 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   untaken lock is released when the offline boot ends. Covered by `test/web/offline_reload_test.dart`
   (real Chrome: queue offline, reload, queued bubble visible offline, delivered once the session is
   confirmed).
+- **Durable, ordered writes.** The web file system runs with `writeAutomatically: false`: nothing reaches
+  IndexedDB until `flush()`, and then the journal, the pages and the journal delete of a commit land in one
+  IndexedDB transaction, so a reload can never keep a half-written commit (a hot journal rolls it back and
+  the queued item vanishes). Flushes are chained one at a time (the file system hands an already running
+  flush to a new caller, which would not cover the commit just made), and a write returns, so the "Na
+  fila" bubble shows, only after its own flush finished. The outbox insert and the draft delete are one
+  transaction; a draft equal to a text already in the outbox is never stored (a late debounce or an echo of
+  the text field after the clear would resurrect it), and the composer ignores that echo.
 - When the network returns the normal check runs: the same user continues seamlessly (the outbox is
   flushed and the inbox reloads; a different environment of that user is a normal environment switch).
   A different user, or a 401, closes the offline database **without wiping it** and shows the normal

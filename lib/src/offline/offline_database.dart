@@ -167,11 +167,14 @@ class OfflineDatabase {
     if (_closed) {
       throw StateError('OfflineDatabase($dbName) is closed');
     }
+    // The transaction itself runs to completion in one synchronous turn (so two writes can never
+    // interleave); only the IndexedDB flushes are chained, one at a time and in order, and the
+    // caller (the "Na fila" bubble, the draft) is released only after its own commit is durable.
     _db.execute('BEGIN IMMEDIATE;');
     try {
       final result = action(_db);
       _db.execute('COMMIT;');
-      await backend.flush(dbName);
+      await _flushInOrder();
       return result;
     } catch (_) {
       try {
@@ -179,6 +182,16 @@ class OfflineDatabase {
       } catch (_) {}
       rethrow;
     }
+  }
+
+  Future<void> _flushTail = Future<void>.value();
+
+  /// Flushes to IndexedDB after every earlier flush finished: the web file system returns an
+  /// already running flush for a new request, which would not cover the commit just made.
+  Future<void> _flushInOrder() {
+    final next = _flushTail.then((_) => backend.flush(dbName));
+    _flushTail = next.then((_) {}, onError: (_) {});
+    return next;
   }
 
   // ---- Metadata (grant, policy, syncedAt) ---------------------------------------------------
@@ -478,6 +491,14 @@ class OfflineDatabase {
       ]);
       return;
     }
+    // A text that is already in the outbox was sent: it never comes back as a draft (a late
+    // debounce or an echo of the text field would otherwise resurrect it).
+    final queued = db.select(
+      'SELECT 1 FROM outbox WHERE conversation_uuid = ? AND body = ? '
+      "AND state IN ('queued', 'sending', 'failed') LIMIT 1",
+      [conversationUuid, body],
+    );
+    if (queued.isNotEmpty) return;
     db.execute(
       'INSERT OR REPLACE INTO drafts (conversation_uuid, body, updated_at) '
       'VALUES (?, ?, ?)',
