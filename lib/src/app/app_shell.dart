@@ -18,6 +18,7 @@ import '../notifications/notifications_api.dart';
 import '../notifications/notifications_controller.dart';
 import '../notifications/notifications_page.dart';
 import '../notifications/push_platform.dart';
+import '../offline/db_lock.dart';
 import '../offline/offline_api.dart';
 import '../offline/offline_controller.dart';
 import '../offline/offline_settings_page.dart';
@@ -173,6 +174,9 @@ class _AppShellState extends State<AppShell> {
     offlineApi: OfflineApi(_session.api),
     conversationsApi: ConversationsApi(_session.api),
     backend: widget.offlineBackend,
+    // An offline boot already holds the database lock: take it over instead of asking again.
+    acquireDbLock: (name) async =>
+        _session.takeBootLock(name) ?? await acquireExclusiveDbLock(name),
     enablePeriodicFlush: widget.realtime,
     // The API client already points at the new environment when the old controller is still
     // alive: nothing of it may be sent there.

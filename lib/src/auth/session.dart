@@ -314,6 +314,7 @@ class SessionController extends ChangeNotifier {
   }
 
   void _disarmRetry() {
+    _releaseBootLock();
     _retryTimer?.cancel();
     _retryTimer = null;
     _retryAttempt = 0;
@@ -366,6 +367,7 @@ class SessionController extends ChangeNotifier {
       final dbName = offlineDatabaseName(hint.userUuid, hint.environmentUuid);
       final release = await _acquireDbLock(dbName);
       if (release == null) return false;
+      var keep = false;
       try {
         final db = await OfflineDatabase.open(
           userUuid: hint.userUuid,
@@ -380,8 +382,13 @@ class SessionController extends ChangeNotifier {
         } finally {
           db.close();
         }
+        // The lock is NOT released here: releasing is asynchronous in the browser, so the shell
+        // controller's own (non-waiting) request right after would be refused and the offline
+        // inbox would run without its database. It is handed over through [takeBootLock].
+        keep = true;
+        _bootLock = (dbName: dbName, release: release);
       } finally {
-        release();
+        if (!keep) release();
       }
       final envUuid = normalizeUuid(hint.environmentUuid) ?? hint.environmentUuid;
       _user = SessionUser(
@@ -404,8 +411,27 @@ class SessionController extends ChangeNotifier {
       _offlineBoot = true;
       return true;
     } catch (_) {
+      _releaseBootLock();
       return false;
     }
+  }
+
+  ({String dbName, void Function() release})? _bootLock;
+
+  /// Hands the database lock taken by the offline boot over to the shell's offline controller
+  /// (once, for the same database). Without a taker the lock is released when the offline boot
+  /// ends.
+  void Function()? takeBootLock(String dbName) {
+    final held = _bootLock;
+    if (held == null || held.dbName != dbName) return null;
+    _bootLock = null;
+    return held.release;
+  }
+
+  void _releaseBootLock() {
+    final held = _bootLock;
+    _bootLock = null;
+    held?.release();
   }
 
   void selectEnvironment(EnvironmentAccess environment) {

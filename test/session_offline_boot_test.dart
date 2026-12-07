@@ -353,6 +353,54 @@ void main() {
       expect(atNavigation, isNull);
     });
 
+    test('the lock of the offline boot is kept and handed over once, never released early', () async {
+      final seed = inboxBackend();
+      _online(seed);
+      final storage = await _seed(dir, seed);
+      var released = 0;
+      final session = SessionController(
+        (FakeBackend()..down = true).api(retryDelays: const []),
+        offlineBackend: storage,
+        acquireDbLock: (_) async => () => released++,
+        listenOnline: (_) => () {},
+      );
+      addTearDown(session.dispose);
+      await session.start();
+      expect(session.offlineBoot, isTrue);
+      expect(released, 0, reason: 'a release would let the shell request be refused');
+      expect(session.takeBootLock('other-db'), isNull);
+      final lock = session.takeBootLock(offlineDatabaseName('user-1', _env));
+      expect(lock, isNotNull);
+      expect(session.takeBootLock(offlineDatabaseName('user-1', _env)), isNull);
+      lock!();
+      expect(released, 1);
+    });
+
+    test('an untaken boot lock is released when the offline boot ends', () async {
+      final seed = inboxBackend();
+      _online(seed);
+      final storage = await _seed(dir, seed);
+      var released = 0;
+      final backend = FakeBackend()..down = true;
+      final session = SessionController(
+        backend.api(retryDelays: const []),
+        offlineBackend: storage,
+        acquireDbLock: (_) async => () => released++,
+        listenOnline: (fn) {
+          onlineListener = fn;
+          return () {};
+        },
+      );
+      addTearDown(session.dispose);
+      await session.start();
+      expect(released, 0);
+      backend.down = false;
+      backend.json('GET', 'user/profile', {}, status: 401);
+      onlineListener!(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(released, 1);
+    });
+
     test('selecting an environment rewrites the hint (environment and cookie hash)', () async {
       final backend = FakeBackend();
       _online(backend);

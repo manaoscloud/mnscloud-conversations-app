@@ -168,6 +168,13 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   boot) awaits the deletion of the hint (1 s bound) before navigating to the sign-in. A deep link that
   confirmation redirects to another environment opens in the new inbox. An edge answer 502/503/504 on the
   session check is handled like no answer (offline boot decision and automatic retry).
+- The Web Lock taken by the offline boot to read the grant is **kept and handed to the shell's offline
+  controller** (`takeBootLock`), never released and re-requested: in the browser a release only takes
+  effect asynchronously, so the controller's non-waiting request right after was refused ("Modo offline
+  ativo em outra aba") and the queued reply was neither shown nor ever flushed after the reload. An
+  untaken lock is released when the offline boot ends. Covered by `test/web/offline_reload_test.dart`
+  (real Chrome: queue offline, reload, queued bubble visible offline, delivered once the session is
+  confirmed).
 - When the network returns the normal check runs: the same user continues seamlessly (the outbox is
   flushed and the inbox reloads; a different environment of that user is a normal environment switch).
   A different user, or a 401, closes the offline database **without wiping it** and shows the normal
