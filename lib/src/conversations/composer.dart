@@ -27,6 +27,10 @@ class _ComposerState extends State<Composer> {
   final TextEditingController _text = TextEditingController();
   final FocusNode _focus = FocusNode();
   String? _conversationUuid;
+  Timer? _draftDebounce;
+  bool _draftDirty = false;
+  bool _restoringDraft = false;
+  bool _draftLoadedForCurrent = false;
 
   // Quick replies list: opened by `/query` before the caret or by the toolbar button.
   bool _quickOpen = false;
@@ -38,6 +42,7 @@ class _ComposerState extends State<Composer> {
   void initState() {
     super.initState();
     _conversationUuid = widget.controller.selected?.uuid;
+    _restoreDraft(_conversationUuid);
     _text.addListener(_onTextChanged);
     widget.controller.addListener(_onControllerChanged);
     // The App's `focus` command.
@@ -61,6 +66,8 @@ class _ComposerState extends State<Composer> {
 
   @override
   void dispose() {
+    _flushDraftNow();
+    _draftDebounce?.cancel();
     _abandonRecording();
     unawaited(_focusRequests?.cancel());
     widget.controller.removeListener(_onControllerChanged);
@@ -71,19 +78,69 @@ class _ComposerState extends State<Composer> {
     super.dispose();
   }
 
-  /// Another conversation was opened: the draft of the previous one does not follow.
+  void _restoreDraft(String? uuid) {
+    _draftDebounce?.cancel();
+    _draftDirty = false;
+    if (uuid == null) {
+      _draftLoadedForCurrent = false;
+      return;
+    }
+    final offlineReady = widget.controller.offline?.ready ?? true;
+    final saved = widget.controller.readDraft(uuid);
+    _draftLoadedForCurrent = offlineReady;
+    _restoringDraft = true;
+    try {
+      final value = saved ?? '';
+      _text.value = TextEditingValue(
+        text: value,
+        selection: TextSelection.collapsed(offset: value.length),
+      );
+      composerActive.value = value.trim().isNotEmpty;
+    } finally {
+      _restoringDraft = false;
+    }
+  }
+
+  void _flushDraftNow() {
+    _draftDebounce?.cancel();
+    _draftDebounce = null;
+    final uuid = _conversationUuid;
+    if (!_draftDirty || uuid == null) return;
+    _draftDirty = false;
+    unawaited(widget.controller.saveDraft(uuid, _text.text));
+  }
+
+  /// Another conversation was opened: persist the previous draft and restore the new one.
   void _onControllerChanged() {
     final uuid = widget.controller.selected?.uuid;
     if (uuid != _conversationUuid) {
+      _flushDraftNow();
       _conversationUuid = uuid;
-      _text.clear();
+      _restoreDraft(uuid);
       _closeQuick();
       _discardRecording();
+    } else if (uuid != null &&
+        !_draftLoadedForCurrent &&
+        !_draftDirty &&
+        (widget.controller.offline?.ready ?? false) &&
+        _text.text.isEmpty) {
+      _restoreDraft(uuid);
     }
   }
 
   void _onTextChanged() {
     composerActive.value = _text.text.trim().isNotEmpty;
+    if (!_restoringDraft && _conversationUuid != null) {
+      _draftDirty = true;
+      final uuid = _conversationUuid!;
+      final body = _text.text;
+      _draftDebounce?.cancel();
+      _draftDebounce = Timer(const Duration(milliseconds: 500), () {
+        if (_conversationUuid != uuid) return;
+        _draftDirty = false;
+        unawaited(widget.controller.saveDraft(uuid, body));
+      });
+    }
     final selection = _text.selection;
     final caret = selection.isValid ? selection.baseOffset : _text.text.length;
     final token = slashTokenAt(_text.text, caret);
@@ -168,12 +225,30 @@ class _ComposerState extends State<Composer> {
 
   Future<void> _send() async {
     final controller = widget.controller;
+    if (controller.isOffline && !controller.canQueueOffline) return;
     // A closed window only takes internal notes (the API refuses the reply anyway).
     if (controller.selected?.isWindowClosed() ?? false) {
       controller.setReplyKind(ReplyKind.note);
     }
+    // The draft is saved before an online send: a failed or interrupted send keeps the text.
+    _draftDebounce?.cancel();
+    _draftDebounce = null;
+    final uuid = _conversationUuid;
+    if (_draftDirty && uuid != null) {
+      _draftDirty = false;
+      await controller.saveDraft(uuid, _text.text);
+    }
     final sent = await controller.send(_text.text);
-    if (sent && mounted) _text.clear();
+    if (sent && mounted) {
+      _draftDirty = false;
+      _restoringDraft = true;
+      try {
+        _text.clear();
+        composerActive.value = false;
+      } finally {
+        _restoringDraft = false;
+      }
+    }
   }
 
   // ---- Media (C5) ---------------------------------------------------------------------------
@@ -302,12 +377,23 @@ class _ComposerState extends State<Composer> {
     InboxController controller,
     bool blocked,
   ) {
-    final disabled = blocked || controller.uploading;
+    final offline = controller.isOffline;
+    final disabled = blocked || offline || controller.uploading;
     final narrow = MediaQuery.sizeOf(context).width < 600;
+    final fileTip = offline
+        ? l.offlineActionDisabled
+        : blocked
+        ? l.attachDisabled
+        : l.attachFile;
+    final photoTip = offline
+        ? l.offlineActionDisabled
+        : blocked
+        ? l.attachDisabled
+        : l.attachPhoto;
     return [
       IconButton(
         key: const Key('attachFile'),
-        tooltip: blocked ? l.attachDisabled : l.attachFile,
+        tooltip: fileTip,
         icon: const Icon(Icons.attach_file),
         onPressed: disabled ? null : () => unawaited(_attach()),
       ),
@@ -315,7 +401,7 @@ class _ComposerState extends State<Composer> {
       if (narrow)
         IconButton(
           key: const Key('attachPhoto'),
-          tooltip: blocked ? l.attachDisabled : l.attachPhoto,
+          tooltip: photoTip,
           icon: const Icon(Icons.photo_camera_outlined),
           onPressed: disabled ? null : () => unawaited(_attach(camera: true)),
         ),
@@ -528,8 +614,12 @@ class _ComposerState extends State<Composer> {
                         (_recording == null || _holdMode))
                       VoiceButton(
                         key: _voiceKey,
-                        enabled: !(closed || note) && !controller.uploading,
-                        tooltip: (closed || note)
+                        enabled:
+                            !(closed || note || controller.isOffline) &&
+                            !controller.uploading,
+                        tooltip: controller.isOffline
+                            ? l.offlineActionDisabled
+                            : (closed || note)
                             ? l.attachDisabled
                             : l.voiceRecord,
                         onStart: ({required bool hold}) =>
@@ -545,7 +635,9 @@ class _ComposerState extends State<Composer> {
                     if (_recording == null)
                       IconButton.filled(
                         key: const Key('sendMessage'),
-                        tooltip: l.send,
+                        tooltip: controller.isOffline && !controller.canQueueOffline
+                            ? l.offlineActionDisabled
+                            : l.send,
                         icon: controller.sending
                             ? const SizedBox(
                                 width: 18,
@@ -555,7 +647,10 @@ class _ComposerState extends State<Composer> {
                                 ),
                               )
                             : const Icon(Icons.send),
-                        onPressed: controller.sending
+                        onPressed:
+                            controller.sending ||
+                                (controller.isOffline &&
+                                    !controller.canQueueOffline)
                             ? null
                             : () => unawaited(_send()),
                       ),

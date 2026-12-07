@@ -8,6 +8,7 @@ import 'src/auth/session.dart';
 import 'src/brand/brand.dart';
 import 'src/core/api_client.dart';
 import 'src/notifications/deep_link.dart';
+import 'src/offline/offline_storage.dart';
 import 'src/version/app_update_controller.dart';
 import 'src/version/app_update_overlay.dart';
 
@@ -26,6 +27,7 @@ class ConversationsApp extends StatefulWidget {
     this.updates,
     this.loadBrand = true,
     this.realtime = true,
+    this.offlineBackend,
   });
 
   /// Session to use (tests); by default one over the same-origin [ApiClient].
@@ -39,6 +41,9 @@ class ConversationsApp extends StatefulWidget {
 
   /// Whether the inbox long-polls.
   final bool realtime;
+
+  /// Offline storage backend override (tests).
+  final OfflineStorageBackend? offlineBackend;
 
   @override
   State<ConversationsApp> createState() => _ConversationsAppState();
@@ -96,7 +101,11 @@ class _ConversationsAppState extends State<ConversationsApp> {
               controller: widget.updates,
               child: child ?? const SizedBox.shrink(),
             ),
-            home: SessionGate(session: _session, realtime: widget.realtime),
+            home: SessionGate(
+              session: _session,
+              realtime: widget.realtime,
+              offlineBackend: widget.offlineBackend,
+            ),
           );
         },
       ),

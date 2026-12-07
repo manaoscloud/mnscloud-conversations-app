@@ -240,5 +240,101 @@
   "noticeFileInfected": "File blocked by the antivirus.",
   "noticeFileScanTooLarge": "File too large.",
   "noticeFileScanRejected": "File rejected by the security check.",
-  "noticeScanUnavailable": "Security check unavailable, try again."
+  "noticeScanUnavailable": "Security check unavailable, try again.",
+  "offlineBannerSynced": "Offline · synced at {time}",
+  "@offlineBannerSynced": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "offlineBannerNoSync": "Offline",
+  "offlineOldData": "Old data",
+  "offlineDisabledByAdmin": "Offline mode disabled by the administrator",
+  "offlineGrantExpired": "Offline grant expired. Reconnect to view conversations and send messages.",
+  "offlineGrantRevokedNotice": "Offline grant revoked. Cached conversations and drafts were cleared.",
+  "offlineOtherTabNotice": "Offline mode active in another tab or window",
+  "offlineActionDisabled": "Requires connection",
+  "outboxQueued": "Queued",
+  "outboxSending": "Sending",
+  "outboxSent": "Sent",
+  "outboxFailed": "Failed",
+  "outboxRejected": "Rejected",
+  "outboxWindowClosedReason": "WhatsApp 24 h window expired — not sent",
+  "outboxSendAsNote": "Send as note",
+  "outboxDismiss": "Discard",
+  "outboxRetry": "Retry",
+  "noticeOutboxFull": "Outbox is full (limit {max}). Reconnect before queuing more messages.",
+  "@noticeOutboxFull": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "outboxReasonGrantRevoked": "Offline grant revoked",
+  "outboxReasonGrantExpired": "Offline grant expired",
+  "outboxReasonGrantInvalid": "Offline grant invalid",
+  "outboxReasonForbidden": "Not allowed to send in this conversation",
+  "outboxReasonNotFound": "Conversation not found",
+  "outboxReasonGeneric": "Rejected by the server",
+  "signOutUnsentTitle": "Sign out with unsent messages?",
+  "signOutUnsentMessage": "{count, plural, =1{1 unsent message will be discarded} other{{count} unsent messages will be discarded}}",
+  "@signOutUnsentMessage": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineDevicesMenu": "Offline devices",
+  "offlineDevicesTitle": "Offline devices",
+  "offlineTabMine": "My devices",
+  "offlineTabAll": "All devices",
+  "offlineTabPolicy": "Policy",
+  "offlineThisDevice": "This device",
+  "offlineNoGrants": "No offline devices registered.",
+  "offlineGrantStateActive": "Active",
+  "offlineGrantStateExpired": "Expired",
+  "offlineGrantStateRevoked": "Revoked",
+  "offlineGrantIssued": "Issued: {time}",
+  "@offlineGrantIssued": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "offlineGrantExpires": "Expires: {time}",
+  "@offlineGrantExpires": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "offlineGrantLastSeen": "Last seen: {time}",
+  "@offlineGrantLastSeen": {
+    "placeholders": {
+      "time": {}
+    }
+  },
+  "offlineGrantRejected": "Rejected: {count}",
+  "@offlineGrantRejected": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "offlineGrantRevoke": "Revoke",
+  "offlineGrantRevokeFailed": "Could not revoke the device.",
+  "offlineSearchGrants": "Search by user or device",
+  "offlineLoadFailed": "Could not load offline devices.",
+  "offlinePolicyEnabled": "Allow offline mode",
+  "offlinePolicyEnabledHelp": "Disabling revokes every active offline grant of this environment.",
+  "offlinePolicyMaxConversations": "Max cached conversations (1–200)",
+  "offlinePolicyMaxMessages": "Max messages per conversation (10–500)",
+  "offlinePolicyGrantHours": "Grant validity in hours (1–720)",
+  "offlinePolicyOutboxMax": "Max queued outbox items (1–200)",
+  "offlinePolicySave": "Save policy",
+  "offlinePolicySaved": "Offline policy saved.",
+  "offlinePolicyInvalid": "Check the limits entered.",
+  "offlinePolicyConflict": "The policy changed elsewhere. Current values were reloaded.",
+  "offlinePolicySaveFailed": "Could not save the policy."
 }

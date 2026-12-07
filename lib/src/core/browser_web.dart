@@ -55,6 +55,25 @@ void Function() listenVisibility(void Function(bool visible) listener) {
   return () => web.document.removeEventListener('visibilitychange', callback);
 }
 
+bool isOnline() {
+  try {
+    return web.window.navigator.onLine;
+  } catch (_) {
+    return true;
+  }
+}
+
+void Function() listenOnline(void Function(bool online) listener) {
+  final onOnline = ((web.Event _) => listener(true)).toJS;
+  final onOffline = ((web.Event _) => listener(false)).toJS;
+  web.window.addEventListener('online', onOnline);
+  web.window.addEventListener('offline', onOffline);
+  return () {
+    web.window.removeEventListener('online', onOnline);
+    web.window.removeEventListener('offline', onOffline);
+  };
+}
+
 void setAppBadge(int count) {
   try {
     final JSObject navigator = web.window.navigator;

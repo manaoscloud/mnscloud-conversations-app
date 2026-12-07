@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../embed/embed_scope.dart';
+import '../offline/offline_widgets.dart';
 import 'action_dialogs.dart';
 import 'composer.dart';
 import 'inbox_controller.dart';
@@ -182,42 +183,69 @@ class _ThreadHeader extends StatelessWidget {
             runSpacing: 4,
             children: [
               if (!mine && !resolved)
-                FilledButton.tonalIcon(
-                  key: const Key('actionTake'),
-                  icon: const Icon(Icons.how_to_reg, size: 18),
-                  label: Text(l.actionTake),
-                  onPressed: () => unawaited(controller.take()),
+                Tooltip(
+                  message: controller.isOffline ? l.offlineActionDisabled : '',
+                  child: FilledButton.tonalIcon(
+                    key: const Key('actionTake'),
+                    icon: const Icon(Icons.how_to_reg, size: 18),
+                    label: Text(l.actionTake),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(controller.take()),
+                  ),
                 ),
               if (!resolved)
-                OutlinedButton.icon(
-                  key: const Key('actionTransfer'),
-                  icon: const Icon(Icons.swap_horiz, size: 18),
-                  label: Text(l.actionTransfer),
-                  onPressed: () =>
-                      unawaited(transferConversation(context, controller)),
+                Tooltip(
+                  message: controller.isOffline ? l.offlineActionDisabled : '',
+                  child: OutlinedButton.icon(
+                    key: const Key('actionTransfer'),
+                    icon: const Icon(Icons.swap_horiz, size: 18),
+                    label: Text(l.actionTransfer),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(
+                            transferConversation(context, controller),
+                          ),
+                  ),
                 ),
               if (!resolved)
-                OutlinedButton.icon(
-                  key: const Key('actionSnooze'),
-                  icon: const Icon(Icons.snooze, size: 18),
-                  label: Text(l.actionSnooze),
-                  onPressed: () =>
-                      unawaited(snoozeConversation(context, controller)),
+                Tooltip(
+                  message: controller.isOffline ? l.offlineActionDisabled : '',
+                  child: OutlinedButton.icon(
+                    key: const Key('actionSnooze'),
+                    icon: const Icon(Icons.snooze, size: 18),
+                    label: Text(l.actionSnooze),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(
+                            snoozeConversation(context, controller),
+                          ),
+                  ),
                 ),
               _PriorityMenu(controller: controller, conversation: conversation),
               if (resolved)
-                FilledButton.icon(
-                  key: const Key('actionReopen'),
-                  icon: const Icon(Icons.replay, size: 18),
-                  label: Text(l.actionReopen),
-                  onPressed: () => unawaited(controller.reopen()),
+                Tooltip(
+                  message: controller.isOffline ? l.offlineActionDisabled : '',
+                  child: FilledButton.icon(
+                    key: const Key('actionReopen'),
+                    icon: const Icon(Icons.replay, size: 18),
+                    label: Text(l.actionReopen),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(controller.reopen()),
+                  ),
                 )
               else
-                FilledButton.icon(
-                  key: const Key('actionResolve'),
-                  icon: const Icon(Icons.check_circle_outline, size: 18),
-                  label: Text(l.actionClose),
-                  onPressed: () => unawaited(controller.resolve()),
+                Tooltip(
+                  message: controller.isOffline ? l.offlineActionDisabled : '',
+                  child: FilledButton.icon(
+                    key: const Key('actionResolve'),
+                    icon: const Icon(Icons.check_circle_outline, size: 18),
+                    label: Text(l.actionClose),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(controller.resolve()),
+                  ),
                 ),
             ],
           ),
@@ -236,9 +264,11 @@ class _PriorityMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
+    final offline = controller.isOffline;
     return PopupMenuButton<ConversationPriority>(
       key: const Key('actionPriority'),
-      tooltip: l.priorityLabel,
+      enabled: !offline,
+      tooltip: offline ? l.offlineActionDisabled : l.priorityLabel,
       onSelected: (value) => unawaited(controller.setPriority(value)),
       itemBuilder: (context) => [
         for (final priority in ConversationPriority.values)
@@ -249,16 +279,19 @@ class _PriorityMenu extends StatelessWidget {
             child: Text(priorityLabel(l, priority)),
           ),
       ],
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.flag_outlined, size: 18),
-            const SizedBox(width: 6),
-            Text(priorityLabel(l, conversation.priority)),
-            const Icon(Icons.arrow_drop_down, size: 18),
-          ],
+      child: Opacity(
+        opacity: offline ? 0.5 : 1,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.flag_outlined, size: 18),
+              const SizedBox(width: 6),
+              Text(priorityLabel(l, conversation.priority)),
+              const Icon(Icons.arrow_drop_down, size: 18),
+            ],
+          ),
         ),
       ),
     );
@@ -274,23 +307,25 @@ class _Messages extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context)!;
     final messages = controller.messages;
-    if (controller.loadingThread && messages.isEmpty) {
+    final outbox = controller.selectedOutbox;
+    final total = messages.length + outbox.length;
+    if (controller.loadingThread && total == 0) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (messages.isEmpty) {
+    if (total == 0) {
       return Center(child: Text(l.noMessages));
     }
-    final extra = controller.hasOlder ? 1 : 0;
-    // Reversed list: index 0 is the newest message, at the bottom. The area keeps the text
-    // selectable (copy a phone number, a protocol).
+    final extra = controller.hasOlder && !controller.isOffline ? 1 : 0;
+    // Reversed list: index 0 is the newest item (local outbox at the bottom, then server
+    // messages). The area keeps the text selectable (copy a phone number, a protocol).
     return SelectionArea(
       child: ListView.builder(
         key: const Key('messageList'),
         reverse: true,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        itemCount: messages.length + extra,
+        itemCount: total + extra,
         itemBuilder: (context, index) {
-          if (index == messages.length) {
+          if (index == total) {
             return Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Center(
@@ -305,8 +340,13 @@ class _Messages extends StatelessWidget {
               ),
             );
           }
+          final forward = total - 1 - index;
+          if (forward >= messages.length) {
+            final item = outbox[forward - messages.length];
+            return OutboxMessageBubble(item: item, controller: controller);
+          }
           return MessageBubble(
-            message: messages[messages.length - 1 - index],
+            message: messages[forward],
             load: attachmentLoaderOf(controller),
           );
         },

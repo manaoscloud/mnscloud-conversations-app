@@ -67,10 +67,12 @@ class PresenceChip extends StatelessWidget {
     super.key,
     required this.controller,
     required this.onTap,
+    this.offline = false,
   });
 
   final PresenceController controller;
   final VoidCallback onTap;
+  final bool offline;
 
   @override
   Widget build(BuildContext context) {
@@ -82,26 +84,31 @@ class PresenceChip extends StatelessWidget {
         final status = controller.status;
         final label = presenceLabel(l, status);
         return Tooltip(
-          message: l.presenceStatusChip(label),
-          child: InkWell(
-            key: const Key('presenceChip'),
-            borderRadius: BorderRadius.circular(16),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  PresenceDot(status: status, size: 12),
-                  if (!narrow) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      label,
-                      key: const Key('presenceChipLabel'),
-                      style: Theme.of(context).textTheme.labelMedium,
-                    ),
+          message: offline
+              ? l.offlineActionDisabled
+              : l.presenceStatusChip(label),
+          child: Opacity(
+            opacity: offline ? 0.5 : 1,
+            child: InkWell(
+              key: const Key('presenceChip'),
+              borderRadius: BorderRadius.circular(16),
+              onTap: offline ? null : onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PresenceDot(status: status, size: 12),
+                    if (!narrow) ...[
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        key: const Key('presenceChipLabel'),
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -222,16 +229,24 @@ class _OfferBannerState extends State<OfferBanner> {
             ),
           ),
           if (!expired)
-            TextButton(
-              key: Key('offerAccept-$uuid'),
-              style: TextButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                minimumSize: const Size(0, 32),
+            Tooltip(
+              message: widget.controller.isOffline
+                  ? l.offlineActionDisabled
+                  : '',
+              child: TextButton(
+                key: Key('offerAccept-$uuid'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  minimumSize: const Size(0, 32),
+                ),
+                onPressed: widget.controller.isOffline
+                    ? null
+                    : () => unawaited(
+                        widget.controller.accept(widget.conversation),
+                      ),
+                child: Text(l.offerAccept),
               ),
-              onPressed: () =>
-                  unawaited(widget.controller.accept(widget.conversation)),
-              child: Text(l.offerAccept),
             ),
         ],
       ),
