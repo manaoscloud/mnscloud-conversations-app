@@ -133,6 +133,46 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   idempotent; the button is disabled while it runs and a failure shows the send-failed notice. A
   successful probe makes backed-off items due again.
 
+## Boot while offline and session retry
+
+- A failed session check (`user/profile`/`user/access`, status 0) retries by itself: on the browser
+  `online` event, on page visibility and on a timer (15 s, doubling up to 60 s). The "Tentar novamente"
+  button stays as a manual shortcut. Only network failures retry; other errors keep the error screen.
+- After every successful start the client writes a minimal **session hint** (`userUuid`,
+  `environmentUuid`, display name, environment name, locale) sealed with AES-GCM in the same IndexedDB
+  store as the device id and wrapped keys (never `localStorage`; no tokens or cookies). It is deleted on
+  sign-out and on the sign-out wipe.
+- The hint is **bound to the browser session by the CSRF cookie**: the API issues a new random
+  `mnscloud_csrf` cookie on every sign-in and clears it on sign-out, and the hint stores its SHA-256 (hex),
+  rewritten at every successful start and every environment switch. Offline boot is allowed only when the
+  cookie exists now and hashes to the stored value, so the cache is readable offline only in the same
+  browser session: after a sign-out, or with another user signed in, there is no boot (the hint stays for
+  the same user's next online start and is overwritten). Every 401 deletes the hint (`start()` and any API
+  call that navigates to the sign-in).
+- When the check fails with status 0 and a hint exists whose database opens (same Web Lock ownership
+  rules) and holds an active, unexpired local grant, the app boots an **offline session**: the inbox
+  shows the cached conversations, drafts and queue with the offline banner, and new replies can still be
+  queued; class D actions and anything needing the profile stay disabled. Without a hint, database,
+  lock or valid grant the error screen stays (with the automatic retry).
+- An unconfirmed offline boot talks to nobody: the offline controller reports offline and refuses grant
+  calls and sends, and the inbox (list, accounts, quick replies, unread), presence, the events watcher,
+  the notification device sync and deep links wait. Only the session check retries. Once the server
+  confirms the **same user** they are released: presence starts, the device is synced, the grant is
+  re-validated, the outbox is flushed and the inbox reloads. A different user or a 401/403 never lets a
+  queued item be sent or rejected and never writes the new user's data to the previous database. While
+  offline-booted a 5xx/408/429 answer of the check keeps the offline shell and re-arms the retry; only a
+  401/403 or a user mismatch ends it.
+- The shell gate does not depend on the offline controller being ready: the inbox (list, thread, send,
+  open by uuid, mark read, watcher) is blocked by `session.offlineBoot` itself, so a tab whose controller
+  did not get the database still makes no call before confirmation. A 401 (and the 403 of an offline
+  boot) awaits the deletion of the hint (1 s bound) before navigating to the sign-in. A deep link that
+  confirmation redirects to another environment opens in the new inbox. An edge answer 502/503/504 on the
+  session check is handled like no answer (offline boot decision and automatic retry).
+- When the network returns the normal check runs: the same user continues seamlessly (the outbox is
+  flushed and the inbox reloads; a different environment of that user is a normal environment switch).
+  A different user, or a 401, closes the offline database **without wiping it** and shows the normal
+  sign-in; the data stays for its owner.
+
 ## Connectivity recovery and clock skew
 
 - After a network failure (status 0) with the browser still "online", the 30 s tick and page

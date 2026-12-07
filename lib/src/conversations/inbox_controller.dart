@@ -74,6 +74,7 @@ class InboxController extends ChangeNotifier {
     required this.me,
     this.company,
     this.offline,
+    this.networkBlocked,
     EventsFetcher? eventsFetcher,
     this.realtime = true,
     Future<void> Function(Duration)? eventsPause,
@@ -175,7 +176,11 @@ class InboxController extends ChangeNotifier {
 
   // ---- Offline state proxies ----------------------------------------------------------------
 
-  bool get isOffline => offline?.isOffline ?? false;
+  bool get isOffline => (networkBlocked?.call() ?? false) || (offline?.isOffline ?? false);
+
+  /// True while the session is an unconfirmed offline boot: no call to the server whatever the
+  /// state of the offline controller.
+  final bool Function()? networkBlocked;
   bool get offlineDisabledByAdmin => offline?.offlineDisabledByAdmin ?? false;
   bool get isOfflineGrantExpired => offline?.isGrantExpired ?? false;
   bool get canUseOfflineCache => offline?.canUseOfflineCache ?? false;
@@ -208,7 +213,7 @@ class InboxController extends ChangeNotifier {
   void _onOfflineChanged() {
     if (_disposed) return;
     final offlineCtrl = offline;
-    if (offlineCtrl != null && offlineCtrl.isOffline) {
+    if (offlineCtrl != null && isOffline) {
       if (offlineCtrl.canUseOfflineCache) {
         _conversations = offlineCtrl.readCachedConversations(
           tab: _tab,
@@ -239,8 +244,12 @@ class InboxController extends ChangeNotifier {
   }
 
   /// The connection came back and the outbox was flushed: refresh the list and the open thread.
+  /// The server confirmed the session after an offline boot: release the remote loads.
+  Future<void> resumeAfterConfirmation() => _onOfflineReconnected();
+
   Future<void> _onOfflineReconnected() async {
     if (_disposed) return;
+    await _initRemote(list: false);
     await Future.wait([
       loadList(silent: true),
       if (_selected != null) loadThread(silent: true),
@@ -316,11 +325,25 @@ class InboxController extends ChangeNotifier {
   /// Lets the composer report a client-side problem (microphone denied, no encoder).
   void announce(InboxNotice notice) => _emit(notice);
 
+  bool _remoteStarted = false;
+
   Future<void> init() async {
     await offline?.start();
+    if (isOffline) {
+      // Offline (or an unconfirmed offline boot): the cache only, no call to the server. The
+      // rest loads once the connection is confirmed.
+      await loadList();
+      return;
+    }
+    await _initRemote(list: true);
+  }
+
+  Future<void> _initRemote({required bool list}) async {
+    if (_remoteStarted) return;
+    _remoteStarted = true;
     _watcher?.start();
     await Future.wait([
-      loadList(),
+      if (list) loadList(),
       loadAccounts(),
       loadQuickReplies(),
       refreshUnread(),
@@ -357,7 +380,7 @@ class InboxController extends ChangeNotifier {
   Future<void> loadList({bool silent = false}) async {
     final request = ++_listRequest;
     final offlineCtrl = offline;
-    if (offlineCtrl != null && offlineCtrl.isOffline) {
+    if (offlineCtrl != null && isOffline) {
       if (offlineCtrl.canUseOfflineCache) {
         _conversations = offlineCtrl.readCachedConversations(
           tab: _tab,
@@ -498,6 +521,7 @@ class InboxController extends ChangeNotifier {
   /// Opens a conversation by uuid (App command `open-conversation`): the tab that contains it is
   /// chosen from the conversation itself (mine, queue or all), then it is selected.
   Future<void> openByUuid(String uuid) async {
+    if (isOffline) return;
     ConversationItem? target;
     try {
       target = await api.get(uuid);
@@ -547,7 +571,7 @@ class InboxController extends ChangeNotifier {
     if (target == null) return;
     final request = ++_threadRequest;
     final offlineCtrl = offline;
-    if (offlineCtrl != null && offlineCtrl.isOffline) {
+    if (offlineCtrl != null && isOffline) {
       _messages = offlineCtrl.canUseOfflineCache
           ? offlineCtrl.readCachedMessages(target.uuid)
           : const [];
@@ -646,6 +670,7 @@ class InboxController extends ChangeNotifier {
   }
 
   Future<void> markRead(String uuid) async {
+    if (isOffline) return;
     try {
       await api.markRead(uuid);
     } on ApiException {
@@ -685,7 +710,7 @@ class InboxController extends ChangeNotifier {
         ? pending
         : _PendingMessage(conversation.uuid, body, note, newUuidV4());
 
-    if (offlineCtrl != null && offlineCtrl.isOffline) {
+    if (offlineCtrl != null && isOffline) {
       if (!offlineCtrl.canQueueOffline) {
         _emit(InboxNotice.sendFailed);
         return false;

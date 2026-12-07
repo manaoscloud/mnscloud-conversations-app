@@ -30,6 +30,9 @@ class FakeBackend {
   final List<RecordedRequest> requests = [];
   final Map<String, Handler> _routes = {};
 
+  /// While true every call fails without an answer (status 0), as when the network is down.
+  bool down = false;
+
   void on(String method, String route, Handler handler) =>
       _routes['$method $route'] = handler;
 
@@ -55,6 +58,7 @@ class FakeBackend {
       body,
     );
     requests.add(recorded);
+    if (down) throw http.ClientException('network down');
     final handler = _routes['${request.method} ${recorded.route}'];
     final response = handler == null
         ? jsonResponse({'status': 'error', 'message': 'not found'}, 404)

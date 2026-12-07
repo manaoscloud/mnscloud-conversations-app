@@ -63,6 +63,31 @@ class WebKeyStore {
     }
   }
 
+  static const _sessionHintKey = 'session-hint';
+
+  /// The last-session hint (AES-GCM sealed like the keys); `null` when absent or unreadable.
+  Future<String?> readSessionHint() async {
+    try {
+      final sealed = await _readEntry(_sessionHintKey, strict: true);
+      if (sealed == null) return null;
+      return await _decrypt(sealed);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> writeSessionHint(String json) async {
+    final sealed = await _encrypt(json);
+    if (sealed == null) return;
+    await _putEntry(_sessionHintKey, sealed);
+  }
+
+  Future<void> deleteSessionHint() async {
+    try {
+      await _deleteEntry(_sessionHintKey);
+    } catch (_) {}
+  }
+
   /// 32 lowercase hex device install id stored in the same IndexedDB store as wrapped keys.
   /// Uses `add` first so two tabs opening simultaneously settle on one id.
   Future<String> getOrCreateDeviceId() async {

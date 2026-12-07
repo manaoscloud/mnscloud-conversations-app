@@ -28,6 +28,9 @@ class ApiException implements Exception {
 
   bool get isNetwork => status == 0;
   bool get isUnauthorized => status == 401;
+
+  /// The edge answered but the API behind it is down (502/503/504): handled like no answer.
+  bool get isUnavailable => status == 502 || status == 503 || status == 504;
   bool get isConflict => status == 409;
 
   @override
@@ -172,7 +175,7 @@ class ApiClient {
         contentType: _mediaType(contentType),
       ),
     );
-    return _decode(await _roundTrip(request, timeout));
+    return await _decode(await _roundTrip(request, timeout));
   }
 
   static MediaType? _mediaType(String? value) {
@@ -200,7 +203,7 @@ class ApiClient {
         contentType: response.headers['content-type'],
       );
     }
-    _decode(response);
+    await _decode(response);
     throw ApiException(response.statusCode);
   }
 
@@ -289,7 +292,7 @@ class ApiClient {
     return _decode(response);
   }
 
-  dynamic _decode(http.Response response) {
+  Future<dynamic> _decode(http.Response response) async {
     final status = response.statusCode;
     dynamic body;
     if (response.body.isNotEmpty) {
@@ -302,9 +305,27 @@ class ApiClient {
     if (status >= 200 && status < 300) return body;
     final code = _errorCode(body);
     noteClientVersionAnswer(status, code);
-    if (status == 401) _leaveForSignIn();
+    if (status == 401) {
+      final drop = onUnauthorized;
+      if (drop != null) {
+        // The hint is gone before the page navigates away (bounded wait).
+        try {
+          await drop().timeout(const Duration(seconds: 1));
+        } catch (_) {}
+      }
+      _leaveForSignIn();
+    }
     throw ApiException(status, code: code, message: _errorMessage(body));
   }
+
+  /// Value of the CSRF cookie now (null when there is no session cookie set).
+  String? get csrfToken => _cookies(csrfCookieName);
+
+  /// Called on every 401 (before leaving for the sign-in), e.g. to drop the offline hint.
+  Future<void> Function()? onUnauthorized;
+
+  /// Leaves for the App sign-in without ending any session (another user is signed in).
+  void goToSignIn() => _leaveForSignIn();
 
   void _leaveForSignIn() {
     if (_leaving) return;

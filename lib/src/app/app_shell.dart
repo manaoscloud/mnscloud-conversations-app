@@ -176,7 +176,10 @@ class _AppShellState extends State<AppShell> {
     enablePeriodicFlush: widget.realtime,
     // The API client already points at the new environment when the old controller is still
     // alive: nothing of it may be sent there.
-    environmentIsCurrent: () => _session.environment?.uuid == environmentUuid,
+    environmentIsCurrent: () =>
+        !_session.offlineBoot && _session.environment?.uuid == environmentUuid,
+    // An unconfirmed offline boot talks to nobody until the same user is confirmed.
+    networkBlocked: () => _session.offlineBoot,
   );
 
   InboxController _createInbox() => InboxController(
@@ -184,6 +187,7 @@ class _AppShellState extends State<AppShell> {
     me: _session.user!,
     company: _session.environment?.name,
     offline: _offline,
+    networkBlocked: () => _session.offlineBoot,
     realtime: widget.realtime,
   );
 
@@ -191,7 +195,7 @@ class _AppShellState extends State<AppShell> {
     final controller = PresenceController(api: ConversationsApi(_session.api));
     // Tests that do not need presence (realtime off) still load it once; the heartbeat only
     // fires every 60 s.
-    unawaited(controller.start());
+    if (!_session.offlineBoot) unawaited(controller.start());
     return controller;
   }
 
@@ -199,6 +203,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _environmentUuid = _session.environment!.uuid;
+    _wasOfflineBoot = _session.offlineBoot;
     _offline = _createOffline(_environmentUuid);
     _inbox = _createInbox();
     _presence = _createPresence();
@@ -213,9 +218,10 @@ class _AppShellState extends State<AppShell> {
       locale: _pushLanguage(),
     );
     // Shared browser: the signed-in user takes this browser's endpoint over at once.
-    unawaited(_deviceSync.refresh());
-    // A notification opened the app: its conversation opens once the inbox exists.
-    final link = _session.takeDeepLink();
+    if (!_session.offlineBoot) unawaited(_deviceSync.refresh());
+    // A notification opened the app: its conversation opens once the inbox exists (after the
+    // server confirmed the session when this is an offline boot).
+    final link = _session.offlineBoot ? null : _session.takeDeepLink();
     if (link != null) unawaited(_inbox.openByUuid(link.conversationUuid));
     (widget.onNotificationClick ?? pwaOnNotificationClick)(_onNotificationClick);
     _bridge = widget.embed;
@@ -381,7 +387,33 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  bool _wasOfflineBoot = false;
+
   void _onSession() {
+    // The server answered after an offline boot: same user, so continue seamlessly; the
+    // offline controller flushes the outbox and the inbox reloads.
+    if (_wasOfflineBoot && !_session.offlineBoot) {
+      _wasOfflineBoot = false;
+      if (_session.status == SessionStatus.ready) {
+        unawaited(_presence.start());
+        unawaited(_deviceSync.refresh());
+        unawaited(_offline.resumeAfterSessionConfirmed());
+        // On an environment switch the old inbox is replaced: it must not load (or cache)
+        // anything of the new environment.
+        if (_session.environment?.uuid == _environmentUuid) {
+          unawaited(_inbox.resumeAfterConfirmation());
+        }
+        final pending = _session.takeDeepLink();
+        if (pending != null) {
+          if (_session.environment?.uuid != _environmentUuid) {
+            // The confirmation switches environment: the new inbox opens it (below).
+            _pendingLink = pending;
+          } else {
+            unawaited(_inbox.openByUuid(pending.conversationUuid));
+          }
+        }
+      }
+    }
     final environment = _session.environment;
     if (environment == null || environment.uuid == _environmentUuid) return;
     final previous = _inbox;
