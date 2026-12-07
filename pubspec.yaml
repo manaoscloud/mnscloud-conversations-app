@@ -4,7 +4,7 @@ description: "Public Flutter client for MNSCloud Atendimento: the Conversations 
 publish_to: 'none'
 
 # Stamped into lib/src/version/app_build_info.dart by scripts/sync-app-build-info.sh on release.
-version: 0.1.0
+version: 0.1.8
 
 environment:
   sdk: ^3.13.0
