@@ -732,6 +732,10 @@ class InboxController extends ChangeNotifier {
       } on OutboxFullException catch (error) {
         _emit(InboxNotice.outboxFull, '${error.limit}');
         return false;
+      } catch (_) {
+        // The item could not be made durable (storage failed): it was not queued.
+        _emit(InboxNotice.sendFailed);
+        return false;
       } finally {
         _sending = false;
         notifyListeners();

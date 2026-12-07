@@ -94,6 +94,8 @@ void main() {
     await tester.enterText(find.byKey(const Key('composerField')), 'Fila antes do reload');
     await tester.tap(find.byKey(const Key('sendMessage')));
     await _settle(tester);
+    // The bubble shows only once the item is durable in IndexedDB.
+    await _waitFor(tester, find.text('Fila antes do reload'));
     expect(find.text('Fila antes do reload'), findsOneWidget);
     expect(sent, isEmpty);
 
