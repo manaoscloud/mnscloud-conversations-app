@@ -777,6 +777,36 @@ void main() {
     });
   });
 
+  group('shell network gate independent of the offline controller', () {
+    test('a blocked inbox never calls the server even when the controller is not ready', () async {
+      var blocked = true;
+      final backend = _backend();
+      final h = _Harness(backend, acquireDbLock: (_) async => null); // never ready
+      final inbox = InboxController(
+        api: ConversationsApi(h.api),
+        me: testUser,
+        offline: h.offline,
+        networkBlocked: () => blocked,
+        realtime: false,
+      );
+      addTearDown(() {
+        inbox.dispose();
+        h.offline.dispose();
+      });
+      await inbox.init();
+      expect(h.offline.ready, isFalse);
+      await inbox.openByUuid('c1');
+      await inbox.markRead('c1');
+      expect(await inbox.send('x'), isFalse);
+      expect(backend.requests, isEmpty);
+
+      blocked = false;
+      await inbox.resumeAfterConfirmation();
+      expect(backend.requests.any((r) => r.route == 'conversations'), isTrue);
+      expect(backend.requests.any((r) => r.route == 'conversations/unread-summary'), isTrue);
+    });
+  });
+
   group('inbox', () {
     Future<(_Harness, InboxController)> inboxFor(
       FakeBackend backend, {

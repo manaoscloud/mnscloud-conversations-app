@@ -163,13 +163,10 @@ class SessionController extends ChangeNotifier {
     return sha256.convert(utf8.encode(token)).toString();
   }
 
-  void _dropHint() {
-    final backend = _storage;
-    unawaited(() async {
-      try {
-        await backend.deleteSessionHint();
-      } catch (_) {}
-    }());
+  Future<void> _dropHint() async {
+    try {
+      await _storage.deleteSessionHint().timeout(const Duration(seconds: 1));
+    } catch (_) {}
   }
 
   final ApiClient api;
@@ -271,7 +268,7 @@ class SessionController extends ChangeNotifier {
         _offlineBoot = false;
         _status = SessionStatus.signedOut;
         _disarmRetry();
-        _dropHint();
+        await _dropHint();
       } else if (_offlineBoot && error.status == 403) {
         // No longer allowed: end the offline session (database closed, never wiped).
         _offlineBoot = false;
@@ -279,8 +276,9 @@ class SessionController extends ChangeNotifier {
         _environment = null;
         _status = SessionStatus.signedOut;
         _disarmRetry();
+        await _dropHint();
         api.goToSignIn();
-      } else if (error.isNetwork || _offlineBoot) {
+      } else if (error.isNetwork || error.isUnavailable || _offlineBoot) {
         // While offline-booted a 5xx/408/429 (or anything but 401/403) keeps the offline shell.
         if (!_offlineBoot && await _bootOffline()) {
           _status = SessionStatus.ready;

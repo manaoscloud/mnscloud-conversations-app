@@ -162,6 +162,12 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   queued item be sent or rejected and never writes the new user's data to the previous database. While
   offline-booted a 5xx/408/429 answer of the check keeps the offline shell and re-arms the retry; only a
   401/403 or a user mismatch ends it.
+- The shell gate does not depend on the offline controller being ready: the inbox (list, thread, send,
+  open by uuid, mark read, watcher) is blocked by `session.offlineBoot` itself, so a tab whose controller
+  did not get the database still makes no call before confirmation. A 401 (and the 403 of an offline
+  boot) awaits the deletion of the hint (1 s bound) before navigating to the sign-in. A deep link that
+  confirmation redirects to another environment opens in the new inbox. An edge answer 502/503/504 on the
+  session check is handled like no answer (offline boot decision and automatic retry).
 - When the network returns the normal check runs: the same user continues seamlessly (the outbox is
   flushed and the inbox reloads; a different environment of that user is a normal environment switch).
   A different user, or a 401, closes the offline database **without wiping it** and shows the normal

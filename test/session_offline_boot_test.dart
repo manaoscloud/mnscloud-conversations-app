@@ -12,6 +12,7 @@ import 'package:mnscloud_conversations_app/src/conversations/conversations_api.d
 import 'package:mnscloud_conversations_app/src/core/api_client.dart';
 import 'package:mnscloud_conversations_app/src/conversations/models.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_storage.dart';
+import 'package:mnscloud_conversations_app/src/notifications/deep_link.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_api.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_controller.dart';
 import 'package:mnscloud_conversations_app/src/offline/offline_database.dart';
@@ -293,6 +294,65 @@ void main() {
       expect(storage.deleted, isEmpty);
     });
 
+    test('502/503/504 on a cold reload are treated like no answer: offline boot and retry', () async {
+      final seed = inboxBackend();
+      _online(seed);
+      final storage = await _seed(dir, seed);
+      for (final status in [502, 503, 504]) {
+        final backend = FakeBackend()..json('GET', 'user/profile', {'status': 'error'}, status: status);
+        final session = await boot(storage, backend: backend);
+        expect(session.offlineBoot, isTrue, reason: 'status $status');
+      }
+      // Another cookie: no boot, but the retry is armed (status failed, then recovers).
+      final backend = FakeBackend()..json('GET', 'user/profile', {'status': 'error'}, status: 503);
+      _online(backend);
+      backend.json('GET', 'user/profile', {'status': 'error'}, status: 503);
+      final session = await boot(
+        MemoryOfflineStorageBackend(),
+        backend: backend,
+      );
+      expect(session.status, SessionStatus.failed);
+      backend.json('GET', 'user/profile', {
+        'data': {'UserUUID': 'user-1', 'Email': 'a@b.c', 'FirstName': 'A', 'LastName': 'B'},
+      });
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+      expect(session.status, SessionStatus.ready);
+    });
+
+    test('the 403 branch drops the hint, and a 401 awaits the delete before navigating', () async {
+      final seed = inboxBackend();
+      _online(seed);
+      final storage = await _seed(dir, seed);
+      final backend = FakeBackend()..down = true;
+      final session = await boot(storage, backend: backend);
+      expect(session.offlineBoot, isTrue);
+      backend.down = false;
+      backend.json('GET', 'user/profile', {'status': 'error'}, status: 403);
+      onlineListener!(true);
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(session.status, SessionStatus.signedOut);
+      expect(await storage.readSessionHint(), isNull);
+
+      // 401: at the moment of navigation the hint is already gone.
+      await storage.writeSessionHint(
+        SessionHint(userUuid: 'user-1', environmentUuid: _env, csrfHash: _csrfHash).toJsonString(),
+      );
+      String? atNavigation = 'unset';
+      final b2 = FakeBackend()..json('GET', 'conversations/x', {}, status: 401);
+      final s2 = SessionController(
+        b2.api(
+          navigate: (_) => storage.readSessionHint().then((v) => atNavigation = v),
+          retryDelays: const [],
+        ),
+        offlineBackend: storage,
+        listenOnline: (_) => () {},
+      );
+      addTearDown(s2.dispose);
+      await expectLater(s2.api.get('conversations/x'), throwsA(isA<ApiException>()));
+      await Future<void>.delayed(Duration.zero);
+      expect(atNavigation, isNull);
+    });
+
     test('selecting an environment rewrites the hint (environment and cookie hash)', () async {
       final backend = FakeBackend();
       _online(backend);
@@ -370,6 +430,62 @@ void main() {
       addTearDown(other.dispose);
       await other.start();
       expect(other.status, SessionStatus.failed); // no database for that user
+    });
+
+    testWidgets('a deep link survives a confirmation that switches environment', (tester) async {
+      final seedBackend = inboxBackend();
+      _online(seedBackend);
+      final storage = await _seed(dir, seedBackend);
+      const envB = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+      final backend = inboxBackend()..down = true;
+      _online(backend);
+      backend.json('GET', 'user/access', {
+        'data': {
+          'access': [
+            {'EnvironmentUUID': _env, 'EnvironmentName': 'Alfa', 'IsDefault': 1},
+            {'EnvironmentUUID': envB, 'EnvironmentName': 'Beta'},
+          ],
+        },
+      });
+      backend.json('GET', 'conversations/c2', {'data': conversationJson('c2', name: 'João Alves')});
+      final session = SessionController(
+        backend.api(retryDelays: const []),
+        deepLink: const DeepLink(conversationUuid: 'c2', environmentUuid: envB),
+        offlineBackend: storage,
+        acquireDbLock: (_) async => () {},
+        listenOnline: (fn) {
+          onlineListener = fn;
+          return () => onlineListener = null;
+        },
+        retryBase: const Duration(milliseconds: 50),
+        retryMax: const Duration(milliseconds: 100),
+      );
+      final updates = AppUpdateController(reader: () async => null, runningVersion: '0.1.0', web: true);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ConversationsApp(
+          session: session,
+          updates: updates,
+          loadBrand: false,
+          realtime: false,
+          offlineBackend: storage,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(session.offlineBoot, isTrue);
+
+      backend.down = false;
+      onlineListener!(true);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(session.environment!.uuid, envB);
+      expect(backend.requests.any((r) => r.route == 'conversations/c2' && r.method == 'GET'), isTrue);
+      await tester.pumpWidget(const SizedBox());
+      updates.dispose();
     });
 
     for (final scenario in ['same user', 'other user', '401']) {

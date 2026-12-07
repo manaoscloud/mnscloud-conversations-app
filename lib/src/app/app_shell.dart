@@ -187,6 +187,7 @@ class _AppShellState extends State<AppShell> {
     me: _session.user!,
     company: _session.environment?.name,
     offline: _offline,
+    networkBlocked: () => _session.offlineBoot,
     realtime: widget.realtime,
   );
 
@@ -397,9 +398,19 @@ class _AppShellState extends State<AppShell> {
         unawaited(_presence.start());
         unawaited(_deviceSync.refresh());
         unawaited(_offline.resumeAfterSessionConfirmed());
+        // On an environment switch the old inbox is replaced: it must not load (or cache)
+        // anything of the new environment.
+        if (_session.environment?.uuid == _environmentUuid) {
+          unawaited(_inbox.resumeAfterConfirmation());
+        }
         final pending = _session.takeDeepLink();
         if (pending != null) {
-          unawaited(_inbox.openByUuid(pending.conversationUuid));
+          if (_session.environment?.uuid != _environmentUuid) {
+            // The confirmation switches environment: the new inbox opens it (below).
+            _pendingLink = pending;
+          } else {
+            unawaited(_inbox.openByUuid(pending.conversationUuid));
+          }
         }
       }
     }
