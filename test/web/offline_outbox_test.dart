@@ -106,7 +106,8 @@ void main() {
       await tester.enterText(find.byKey(const Key('composerField')), text);
       await tester.tap(find.byKey(const Key('sendMessage'))); // inside the 500 ms debounce
       await _settle(tester);
-      expect(find.text(text), findsOneWidget); // the bubble
+      await _waitFor(tester, find.text(text));
+      expect(find.text(text), findsOneWidget); // the bubble (shown once durable)
       if (echo) {
         // The browser text field echoes the stale text back after the composer was cleared.
         await tester.enterText(find.byKey(const Key('composerField')), text);

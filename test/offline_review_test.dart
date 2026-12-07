@@ -820,6 +820,35 @@ void main() {
       expect(h.offline.readDraft('c1'), 'Texto diferente');
     });
 
+    test('an enqueued item is invisible (no "Na fila") until its flush finished', () async {
+      final storage = _SlowFlushBackend();
+      final h = _Harness(_backend(), storage: storage);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      await h.goOffline();
+      storage.delay = const Duration(milliseconds: 150);
+      final pending = h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'devagar');
+      // Committed in memory, not yet in IndexedDB: a reload now would lose it, so it is not shown.
+      expect(h.offline.outboxFor('c1'), isEmpty);
+      expect(h.offline.allOutbox, isEmpty);
+      await pending;
+      expect(h.offline.outboxFor('c1').map((i) => i.body), ['devagar']);
+    });
+
+    test('an item whose flush fails is neither queued nor left visible', () async {
+      final storage = _SlowFlushBackend();
+      final h = _Harness(_backend(), storage: storage);
+      addTearDown(h.offline.dispose);
+      await h.offline.start();
+      await h.goOffline();
+      storage.failNext = true;
+      await expectLater(
+        h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'falha'),
+        throwsA(anything),
+      );
+      expect(h.offline.outboxFor('c1'), isEmpty);
+    });
+
     test('flushes never overlap and each write returns only after its own flush', () async {
       final storage = _SlowFlushBackend();
       final h = _Harness(_backend(), storage: storage);
@@ -1050,13 +1079,19 @@ class _SlowFlushBackend extends MemoryOfflineStorageBackend {
   int running = 0;
   int maxConcurrent = 0;
   int completed = 0;
+  Duration delay = const Duration(milliseconds: 20);
+  bool failNext = false;
 
   @override
   Future<void> flush(String dbName) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('IndexedDB failed');
+    }
     flushes.add(flushes.length);
     running++;
     if (running > maxConcurrent) maxConcurrent = running;
-    await Future<void>.delayed(const Duration(milliseconds: 20));
+    await Future<void>.delayed(delay);
     running--;
     completed++;
   }

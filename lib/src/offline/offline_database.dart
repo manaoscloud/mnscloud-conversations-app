@@ -518,10 +518,38 @@ class OfflineDatabase {
 
   // ---- Outbox -------------------------------------------------------------------------------
 
+  /// Items committed in memory whose IndexedDB flush has not finished: a reload now would lose
+  /// them, so they are neither shown ("Na fila") nor counted as queued until durable.
+  final Set<String> _notDurable = <String>{};
+
   /// Atomically inserts [item] into `outbox` and removes any draft of `item.conversationUuid` in
   /// a single SQLite transaction. Throws [OutboxFullException] if pending items already reached
-  /// [outboxMax].
+  /// [outboxMax]. Returns only after the commit is flushed to IndexedDB.
   Future<void> enqueueOutboxAndClearDraft(
+    OutboxItem item, {
+    required int outboxMax,
+  }) async {
+    final existed = readOutboxItem(item.clientMessageId) != null;
+    _notDurable.add(item.clientMessageId);
+    try {
+      await _enqueueNow(item, outboxMax: outboxMax);
+    } on Object {
+      // Not durable (or refused): it must not stay visible in memory either (an item that was
+      // already there before this call is left alone).
+      try {
+        if (!_closed && !existed) {
+          _db.execute('DELETE FROM outbox WHERE client_message_id = ?', [
+            item.clientMessageId,
+          ]);
+        }
+      } catch (_) {}
+      rethrow;
+    } finally {
+      _notDurable.remove(item.clientMessageId);
+    }
+  }
+
+  Future<void> _enqueueNow(
     OutboxItem item, {
     required int outboxMax,
   }) => _write((db) {
@@ -606,7 +634,10 @@ class OfflineDatabase {
             'ORDER BY queued_at ASC, rowid ASC',
             [conversationUuid],
           );
-    return [for (final row in rows) _outboxFromRow(row)];
+    return [
+      for (final row in rows)
+        if (!_notDurable.contains(row['client_message_id'])) _outboxFromRow(row),
+    ];
   }
 
   /// Items ready to be sent at [now]: `queued`, or `failed` whose backoff elapsed.
@@ -622,7 +653,10 @@ class OfflineDatabase {
       ''',
       [iso],
     );
-    return [for (final row in rows) _outboxFromRow(row)];
+    return [
+      for (final row in rows)
+        if (!_notDurable.contains(row['client_message_id'])) _outboxFromRow(row),
+    ];
   }
 
   int unsentOutboxCount() {

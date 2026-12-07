@@ -183,6 +183,11 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   fila" bubble shows, only after its own flush finished. The outbox insert and the draft delete are one
   transaction; a draft equal to a text already in the outbox is never stored (a late debounce or an echo of
   the text field after the clear would resurrect it), and the composer ignores that echo.
+- **The bubble means durable.** An outbox item is committed in memory first and reaches IndexedDB at
+  the end of its flush (hundreds of ms in a real browser: 426 ms measured in DEV). Until then it is
+  hidden from every read (no "Na fila" bubble, not due for sending); a flush failure removes it again and
+  the send reports failure. Before this, other notifications showed the bubble from memory while the flush
+  was still running, and a reload right then lost the message and left only the earlier draft.
 - When the network returns the normal check runs: the same user continues seamlessly (the outbox is
   flushed and the inbox reloads; a different environment of that user is a normal environment switch).
   A different user, or a 401, closes the offline database **without wiping it** and shows the normal
