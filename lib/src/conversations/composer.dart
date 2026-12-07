@@ -128,9 +128,14 @@ class _ComposerState extends State<Composer> {
     }
   }
 
+  String? _sentText;
+
   void _onTextChanged() {
     composerActive.value = _text.text.trim().isNotEmpty;
-    if (!_restoringDraft && _conversationUuid != null) {
+    final echo = _sentText != null && _text.text.trim() == _sentText;
+    // Typing anything else ends the echo guard (an empty field after the clear keeps it).
+    if (!echo && _text.text.trim().isNotEmpty) _sentText = null;
+    if (!_restoringDraft && _conversationUuid != null && !echo) {
       _draftDirty = true;
       final uuid = _conversationUuid!;
       final body = _text.text;
@@ -234,12 +239,17 @@ class _ComposerState extends State<Composer> {
     _draftDebounce?.cancel();
     _draftDebounce = null;
     final uuid = _conversationUuid;
-    if (_draftDirty && uuid != null) {
+    final body = _text.text;
+    // Queueing offline stores the item and removes the draft in one transaction: no extra save.
+    if (_draftDirty && uuid != null && !controller.isOffline) {
       _draftDirty = false;
-      await controller.saveDraft(uuid, _text.text);
+      await controller.saveDraft(uuid, body);
     }
-    final sent = await controller.send(_text.text);
+    _draftDirty = false;
+    final sent = await controller.send(body);
     if (sent && mounted) {
+      // The text field may echo the sent text back after the clear: that is no draft.
+      _sentText = body.trim();
       _draftDirty = false;
       _restoringDraft = true;
       try {

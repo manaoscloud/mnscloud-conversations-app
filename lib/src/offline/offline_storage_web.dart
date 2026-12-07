@@ -31,6 +31,10 @@ class WebOfflineStorageBackend implements OfflineStorageBackend {
       final opened = await IndexedDbFileSystem.open(
         dbName: dbName,
         vfsName: dbName,
+        // Nothing reaches IndexedDB until `flush()`: the journal, the pages and the journal
+        // delete of one commit then land in ONE IndexedDB transaction (all or nothing), so a
+        // reload can never keep a half-written commit (a hot journal that rolls it back).
+        writeAutomatically: false,
       );
       sqlite.registerVirtualFileSystem(opened, makeDefault: false);
       return opened;
