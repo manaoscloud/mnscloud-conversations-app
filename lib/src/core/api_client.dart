@@ -302,9 +302,18 @@ class ApiClient {
     if (status >= 200 && status < 300) return body;
     final code = _errorCode(body);
     noteClientVersionAnswer(status, code);
-    if (status == 401) _leaveForSignIn();
+    if (status == 401) {
+      onUnauthorized?.call();
+      _leaveForSignIn();
+    }
     throw ApiException(status, code: code, message: _errorMessage(body));
   }
+
+  /// Value of the CSRF cookie now (null when there is no session cookie set).
+  String? get csrfToken => _cookies(csrfCookieName);
+
+  /// Called on every 401 (before leaving for the sign-in), e.g. to drop the offline hint.
+  void Function()? onUnauthorized;
 
   /// Leaves for the App sign-in without ending any session (another user is signed in).
   void goToSignIn() => _leaveForSignIn();

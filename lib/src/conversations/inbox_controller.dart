@@ -241,6 +241,7 @@ class InboxController extends ChangeNotifier {
   /// The connection came back and the outbox was flushed: refresh the list and the open thread.
   Future<void> _onOfflineReconnected() async {
     if (_disposed) return;
+    await _initRemote(list: false);
     await Future.wait([
       loadList(silent: true),
       if (_selected != null) loadThread(silent: true),
@@ -316,11 +317,25 @@ class InboxController extends ChangeNotifier {
   /// Lets the composer report a client-side problem (microphone denied, no encoder).
   void announce(InboxNotice notice) => _emit(notice);
 
+  bool _remoteStarted = false;
+
   Future<void> init() async {
     await offline?.start();
+    if (offline?.isOffline ?? false) {
+      // Offline (or an unconfirmed offline boot): the cache only, no call to the server. The
+      // rest loads once the connection is confirmed.
+      await loadList();
+      return;
+    }
+    await _initRemote(list: true);
+  }
+
+  Future<void> _initRemote({required bool list}) async {
+    if (_remoteStarted) return;
+    _remoteStarted = true;
     _watcher?.start();
     await Future.wait([
-      loadList(),
+      if (list) loadList(),
       loadAccounts(),
       loadQuickReplies(),
       refreshUnread(),
@@ -498,6 +513,7 @@ class InboxController extends ChangeNotifier {
   /// Opens a conversation by uuid (App command `open-conversation`): the tab that contains it is
   /// chosen from the conversation itself (mine, queue or all), then it is selected.
   Future<void> openByUuid(String uuid) async {
+    if (isOffline) return;
     ConversationItem? target;
     try {
       target = await api.get(uuid);
@@ -646,6 +662,7 @@ class InboxController extends ChangeNotifier {
   }
 
   Future<void> markRead(String uuid) async {
+    if (isOffline) return;
     try {
       await api.markRead(uuid);
     } on ApiException {

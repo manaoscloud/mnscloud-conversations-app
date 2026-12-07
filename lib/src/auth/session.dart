@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show Locale;
 
@@ -150,6 +152,24 @@ class SessionController extends ChangeNotifier {
        _now = now ?? (() => DateTime.now().toUtc()) {
     // A 401 sends the user to sign-in and back to the notification target.
     api.returnPath = deepLink?.path;
+    // Any 401 ends the hint: the session it described is gone.
+    api.onUnauthorized = _dropHint;
+  }
+
+  /// SHA-256 (hex) of the current CSRF cookie, or `''` when there is none.
+  String _csrfHash() {
+    final token = api.csrfToken;
+    if (token == null || token.isEmpty) return '';
+    return sha256.convert(utf8.encode(token)).toString();
+  }
+
+  void _dropHint() {
+    final backend = _storage;
+    unawaited(() async {
+      try {
+        await backend.deleteSessionHint();
+      } catch (_) {}
+    }());
   }
 
   final ApiClient api;
@@ -251,7 +271,17 @@ class SessionController extends ChangeNotifier {
         _offlineBoot = false;
         _status = SessionStatus.signedOut;
         _disarmRetry();
-      } else if (error.isNetwork) {
+        _dropHint();
+      } else if (_offlineBoot && error.status == 403) {
+        // No longer allowed: end the offline session (database closed, never wiped).
+        _offlineBoot = false;
+        _user = null;
+        _environment = null;
+        _status = SessionStatus.signedOut;
+        _disarmRetry();
+        api.goToSignIn();
+      } else if (error.isNetwork || _offlineBoot) {
+        // While offline-booted a 5xx/408/429 (or anything but 401/403) keeps the offline shell.
         if (!_offlineBoot && await _bootOffline()) {
           _status = SessionStatus.ready;
         } else if (!_offlineBoot) {
@@ -315,6 +345,7 @@ class SessionController extends ChangeNotifier {
           displayName: user.displayName,
           environmentName: env.name,
           locale: appLocale.value?.languageCode ?? browser.language(),
+          csrfHash: _csrfHash(),
         ).toJsonString(),
       );
     } catch (_) {
@@ -328,6 +359,12 @@ class SessionController extends ChangeNotifier {
     try {
       final hint = SessionHint.parse(await _storage.readSessionHint());
       if (hint == null) return false;
+      // The hint is honoured only in the browser session that wrote it: the CSRF cookie must
+      // exist now and hash to the stored value (a new sign-in or a sign-out changes it).
+      final current = _csrfHash();
+      if (current.isEmpty || hint.csrfHash.isEmpty || current != hint.csrfHash) {
+        return false;
+      }
       final dbName = offlineDatabaseName(hint.userUuid, hint.environmentUuid);
       final release = await _acquireDbLock(dbName);
       if (release == null) return false;
@@ -379,6 +416,7 @@ class SessionController extends ChangeNotifier {
     browser.writeLocal(environmentKeyFor(user.uuid), environment.uuid);
     _environment = environment;
     api.environmentUuid = environment.uuid;
+    if (!_offlineBoot) unawaited(_writeHint());
     notifyListeners();
   }
 

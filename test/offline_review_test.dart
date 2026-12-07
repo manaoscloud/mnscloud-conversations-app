@@ -61,6 +61,7 @@ class _Harness {
     OfflineStorageBackend? storage,
     Future<void Function()?> Function(String)? acquireDbLock,
     bool Function()? environmentIsCurrent,
+    bool Function()? networkBlocked,
     bool enablePeriodicFlush = false,
     Duration flushInterval = const Duration(seconds: 30),
     OwnerChannel? Function(String)? openChannel,
@@ -88,6 +89,7 @@ class _Harness {
       ownerAckTimeout: ownerAckTimeout,
       acquireDbLock: acquireDbLock ?? (_) async => () {},
       environmentIsCurrent: environmentIsCurrent,
+      networkBlocked: networkBlocked,
       enablePeriodicFlush: enablePeriodicFlush,
       flushInterval: flushInterval,
     );
@@ -744,6 +746,34 @@ void main() {
       await other.offline.start();
       expect(await other.offline.unsentCountForSignOut(), 0);
       await other.offline.prepareForSignOut(); // returns after the ack timeout
+    });
+  });
+
+  group('unconfirmed offline boot', () {
+    test('nothing reaches the server until the session is confirmed', () async {
+      var blocked = false;
+      final backend = _backend();
+      final h = _Harness(backend, networkBlocked: () => blocked);
+      addTearDown(h.offline.dispose);
+      await h.offline.start(); // a stored grant exists from the earlier online session
+      backend.requests.clear();
+      blocked = true;
+      expect(h.offline.isOffline, isTrue);
+      await h.offline.enqueue(conversationUuid: 'c1', note: false, body: 'na fila');
+      h.onlineListener!(true);
+      await h.offline.handleVisibilityVisible();
+      await h.offline.syncGrant(force: true);
+      await h.offline.flushOutbox();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(backend.requests, isEmpty);
+      expect(h.offline.outboxFor('c1').single.state, OutboxState.queued);
+
+      blocked = false;
+      backend.json('POST', 'conversations/c1/messages', {'status': 'success', 'data': {}}, status: 201);
+      await h.offline.resumeAfterSessionConfirmed();
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(backend.requests.any((r) => r.route == 'conversations/app/offline-grants'), isTrue);
+      expect(backend.requests.any((r) => r.route == 'conversations/c1/messages'), isTrue);
     });
   });
 

@@ -67,6 +67,7 @@ class OfflineController extends ChangeNotifier {
     String Function()? deviceLabel,
     Future<void Function()?> Function(String dbName)? acquireDbLock,
     bool Function()? environmentIsCurrent,
+    bool Function()? networkBlocked,
     OwnerChannel? Function(String name)? openChannel,
     this.ownerReplyTimeout = const Duration(seconds: 2),
     this.ownerAckTimeout = const Duration(seconds: 3),
@@ -82,6 +83,7 @@ class OfflineController extends ChangeNotifier {
        _deviceLabel = deviceLabel ?? deriveDeviceLabel,
        _acquireDbLock = acquireDbLock ?? acquireExclusiveDbLock,
        _environmentIsCurrent = environmentIsCurrent ?? (() => true),
+       _networkBlocked = networkBlocked ?? (() => false),
        _openChannel = openChannel ?? openOwnerChannel,
        dbName = offlineDatabaseName(userUuid, environmentUuid) {
     _browserOnline = _isBrowserOnline();
@@ -103,6 +105,10 @@ class OfflineController extends ChangeNotifier {
   /// False once the API client moved to another environment than [environmentUuid]: nothing of
   /// this controller may be sent then.
   final bool Function() _environmentIsCurrent;
+
+  /// True while the session is an unconfirmed offline boot: no call may reach the server and the
+  /// controller reports offline (cache only) until [resumeAfterSessionConfirmed].
+  final bool Function() _networkBlocked;
   final OwnerChannel? Function(String name) _openChannel;
   final Duration ownerReplyTimeout;
   final Duration ownerAckTimeout;
@@ -162,7 +168,8 @@ class OfflineController extends ChangeNotifier {
 
   /// A page that is not ready (no lock, unreadable key, storage failed) has no probe and no
   /// listeners, so it never reports offline: it behaves like the online-only app.
-  bool get isOffline => _ready && (!_browserOnline || _networkOffline);
+  bool get isOffline =>
+      _ready && (_networkBlocked() || !_browserOnline || _networkOffline);
   bool get offlineDisabledByAdmin => _offlineDisabledByAdmin;
   bool get grantRevokedNotice => _grantRevokedNotice;
   bool get isLockedForAuth => _lockedForAuth;
@@ -171,7 +178,8 @@ class OfflineController extends ChangeNotifier {
   /// online-only (no cache, drafts persistence or outbox) and shows a notice.
   bool get onlineOnlyNotice => _onlineOnlyNotice;
 
-  bool get _inactive => _disposed || _halted || !_environmentIsCurrent();
+  bool get _inactive =>
+      _disposed || _halted || _networkBlocked() || !_environmentIsCurrent();
 
   /// True when the local grant exists and its `expiresAt` has passed.
   bool get isGrantExpired =>
@@ -472,6 +480,18 @@ class OfflineController extends ChangeNotifier {
     _networkOffline = false;
     notifyListeners();
     unawaited(_onRegainedConnection());
+  }
+
+  /// The server confirmed the same user after an offline boot: validate the grant, flush the
+  /// outbox and let the inbox reload.
+  Future<void> resumeAfterSessionConfirmed() async {
+    if (_inactive || !_ready) return;
+    _networkOffline = false;
+    _browserOnline = _isBrowserOnline();
+    notifyListeners();
+    await _db?.resetFailedBackoff();
+    await syncGrant(force: true);
+    await _afterReconnect();
   }
 
   Future<void> _onRegainedConnection() async {

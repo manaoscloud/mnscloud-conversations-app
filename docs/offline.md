@@ -142,11 +142,26 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   `environmentUuid`, display name, environment name, locale) sealed with AES-GCM in the same IndexedDB
   store as the device id and wrapped keys (never `localStorage`; no tokens or cookies). It is deleted on
   sign-out and on the sign-out wipe.
+- The hint is **bound to the browser session by the CSRF cookie**: the API issues a new random
+  `mnscloud_csrf` cookie on every sign-in and clears it on sign-out, and the hint stores its SHA-256 (hex),
+  rewritten at every successful start and every environment switch. Offline boot is allowed only when the
+  cookie exists now and hashes to the stored value, so the cache is readable offline only in the same
+  browser session: after a sign-out, or with another user signed in, there is no boot (the hint stays for
+  the same user's next online start and is overwritten). Every 401 deletes the hint (`start()` and any API
+  call that navigates to the sign-in).
 - When the check fails with status 0 and a hint exists whose database opens (same Web Lock ownership
   rules) and holds an active, unexpired local grant, the app boots an **offline session**: the inbox
   shows the cached conversations, drafts and queue with the offline banner, and new replies can still be
   queued; class D actions and anything needing the profile stay disabled. Without a hint, database,
   lock or valid grant the error screen stays (with the automatic retry).
+- An unconfirmed offline boot talks to nobody: the offline controller reports offline and refuses grant
+  calls and sends, and the inbox (list, accounts, quick replies, unread), presence, the events watcher,
+  the notification device sync and deep links wait. Only the session check retries. Once the server
+  confirms the **same user** they are released: presence starts, the device is synced, the grant is
+  re-validated, the outbox is flushed and the inbox reloads. A different user or a 401/403 never lets a
+  queued item be sent or rejected and never writes the new user's data to the previous database. While
+  offline-booted a 5xx/408/429 answer of the check keeps the offline shell and re-arms the retry; only a
+  401/403 or a user mismatch ends it.
 - When the network returns the normal check runs: the same user continues seamlessly (the outbox is
   flushed and the inbox reloads; a different environment of that user is a normal environment switch).
   A different user, or a 401, closes the offline database **without wiping it** and shows the normal
