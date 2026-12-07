@@ -160,6 +160,12 @@ class _SpyBackend implements OfflineStorageBackend {
 
   @override
   Future<String> getOrCreateDeviceId() => inner.getOrCreateDeviceId();
+  @override
+  Future<String?> readSessionHint() => inner.readSessionHint();
+  @override
+  Future<void> writeSessionHint(String json) => inner.writeSessionHint(json);
+  @override
+  Future<void> deleteSessionHint() => inner.deleteSessionHint();
 }
 
 FakeBackend _backend({Map<String, Object?>? grant, void Function(FakeBackend)? extra}) {

@@ -199,6 +199,7 @@ class _AppShellState extends State<AppShell> {
   void initState() {
     super.initState();
     _environmentUuid = _session.environment!.uuid;
+    _wasOfflineBoot = _session.offlineBoot;
     _offline = _createOffline(_environmentUuid);
     _inbox = _createInbox();
     _presence = _createPresence();
@@ -381,7 +382,19 @@ class _AppShellState extends State<AppShell> {
     );
   }
 
+  bool _wasOfflineBoot = false;
+
   void _onSession() {
+    // The server answered after an offline boot: same user, so continue seamlessly; the
+    // offline controller flushes the outbox and the inbox reloads.
+    if (_wasOfflineBoot && !_session.offlineBoot) {
+      _wasOfflineBoot = false;
+      if (_session.status == SessionStatus.ready) {
+        _offline.markNetworkOnline();
+        unawaited(_offline.syncGrant(force: true));
+        unawaited(_inbox.loadList(silent: true));
+      }
+    }
     final environment = _session.environment;
     if (environment == null || environment.uuid == _environmentUuid) return;
     final previous = _inbox;

@@ -53,13 +53,23 @@ class _ConversationsAppState extends State<ConversationsApp> {
   // A notification click lands here with ?conversation=…&environment=… (identifiers only).
   late final SessionController _session =
       widget.session ??
-      SessionController(ApiClient(), deepLink: DeepLink.parse(Uri.base));
+      SessionController(
+        ApiClient(),
+        deepLink: DeepLink.parse(Uri.base),
+        offlineBackend: widget.offlineBackend,
+      );
 
   @override
   void initState() {
     super.initState();
     if (widget.loadBrand) loadAppBrand();
     _session.start();
+  }
+
+  @override
+  void dispose() {
+    if (widget.session == null) _session.dispose();
+    super.dispose();
   }
 
   ThemeData _theme(Brightness brightness, Color seed) => ThemeData(

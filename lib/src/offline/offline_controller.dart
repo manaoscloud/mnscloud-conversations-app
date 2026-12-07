@@ -1077,6 +1077,9 @@ class OfflineController extends ChangeNotifier {
       await _backend.deleteKey(dbName);
     }
     _releaseLock();
+    try {
+      await _backend.deleteSessionHint();
+    } catch (_) {}
     notifyListeners();
   }
 

@@ -25,6 +25,11 @@ abstract interface class OfflineStorageBackend {
 
   /// 32 lowercase hex device install id stored alongside wrapped keys (never `localStorage`).
   Future<String> getOrCreateDeviceId();
+
+  /// Minimal last-session hint (JSON, see `SessionHint`) stored beside the wrapped key.
+  Future<String?> readSessionHint();
+  Future<void> writeSessionHint(String json);
+  Future<void> deleteSessionHint();
 }
 
 /// Default backend for the running platform.

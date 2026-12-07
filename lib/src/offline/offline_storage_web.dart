@@ -94,6 +94,15 @@ class WebOfflineStorageBackend implements OfflineStorageBackend {
 
   @override
   Future<String> getOrCreateDeviceId() => _keyStore.getOrCreateDeviceId();
+
+  @override
+  Future<String?> readSessionHint() => _keyStore.readSessionHint();
+
+  @override
+  Future<void> writeSessionHint(String json) => _keyStore.writeSessionHint(json);
+
+  @override
+  Future<void> deleteSessionHint() => _keyStore.deleteSessionHint();
 }
 
 OfflineStorageBackend createOfflineStorageBackend() =>

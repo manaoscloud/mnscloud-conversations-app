@@ -306,6 +306,9 @@ class ApiClient {
     throw ApiException(status, code: code, message: _errorMessage(body));
   }
 
+  /// Leaves for the App sign-in without ending any session (another user is signed in).
+  void goToSignIn() => _leaveForSignIn();
+
   void _leaveForSignIn() {
     if (_leaving) return;
     _leaving = true;

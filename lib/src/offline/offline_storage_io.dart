@@ -55,6 +55,21 @@ class MemoryOfflineStorageBackend implements OfflineStorageBackend {
   @override
   Future<String> getOrCreateDeviceId() async =>
       _deviceId ??= generateRandomHex(16);
+
+  String? _hint;
+
+  @override
+  Future<String?> readSessionHint() async => _hint;
+
+  @override
+  Future<void> writeSessionHint(String json) async {
+    _hint = json;
+  }
+
+  @override
+  Future<void> deleteSessionHint() async {
+    _hint = null;
+  }
 }
 
 /// File-backed `sqlite3mc` backend under [directory], useful for VM persistence/encryption tests
@@ -117,6 +132,21 @@ class FileOfflineStorageBackend implements OfflineStorageBackend {
   @override
   Future<String> getOrCreateDeviceId() async =>
       _deviceId ??= generateRandomHex(16);
+
+  String? _hint;
+
+  @override
+  Future<String?> readSessionHint() async => _hint;
+
+  @override
+  Future<void> writeSessionHint(String json) async {
+    _hint = json;
+  }
+
+  @override
+  Future<void> deleteSessionHint() async {
+    _hint = null;
+  }
 }
 
 OfflineStorageBackend createOfflineStorageBackend() =>

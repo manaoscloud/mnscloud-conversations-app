@@ -133,6 +133,25 @@ Versioned migrations (`OfflineDatabase`, `lib/src/offline/offline_database.dart`
   idempotent; the button is disabled while it runs and a failure shows the send-failed notice. A
   successful probe makes backed-off items due again.
 
+## Boot while offline and session retry
+
+- A failed session check (`user/profile`/`user/access`, status 0) retries by itself: on the browser
+  `online` event, on page visibility and on a timer (15 s, doubling up to 60 s). The "Tentar novamente"
+  button stays as a manual shortcut. Only network failures retry; other errors keep the error screen.
+- After every successful start the client writes a minimal **session hint** (`userUuid`,
+  `environmentUuid`, display name, environment name, locale) sealed with AES-GCM in the same IndexedDB
+  store as the device id and wrapped keys (never `localStorage`; no tokens or cookies). It is deleted on
+  sign-out and on the sign-out wipe.
+- When the check fails with status 0 and a hint exists whose database opens (same Web Lock ownership
+  rules) and holds an active, unexpired local grant, the app boots an **offline session**: the inbox
+  shows the cached conversations, drafts and queue with the offline banner, and new replies can still be
+  queued; class D actions and anything needing the profile stay disabled. Without a hint, database,
+  lock or valid grant the error screen stays (with the automatic retry).
+- When the network returns the normal check runs: the same user continues seamlessly (the outbox is
+  flushed and the inbox reloads; a different environment of that user is a normal environment switch).
+  A different user, or a 401, closes the offline database **without wiping it** and shows the normal
+  sign-in; the data stays for its owner.
+
 ## Connectivity recovery and clock skew
 
 - After a network failure (status 0) with the browser still "online", the 30 s tick and page

@@ -188,6 +188,20 @@ void main() {
     b.close();
   });
 
+
+  test('session hint: sealed in IndexedDB, readable after reload, removable', () async {
+    final store = WebKeyStore(dbName: 'mnscloud_conversations_keys_test');
+    expect(await store.readSessionHint(), isNull);
+    await store.writeSessionHint('{"userUuid":"user-xyz","environmentUuid":"e"}');
+    expect(
+      await WebKeyStore(dbName: 'mnscloud_conversations_keys_test').readSessionHint(),
+      '{"userUuid":"user-xyz","environmentUuid":"e"}',
+    );
+    await store.deleteSessionHint();
+    expect(await store.readSessionHint(), isNull);
+    await _deleteIndexedDb('mnscloud_conversations_keys_test');
+  });
+
 }
 
 Future<void> _deleteIndexedDb(String name) async {
