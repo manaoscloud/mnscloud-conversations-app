@@ -378,7 +378,8 @@ class ConversationItem {
         if (crmContactName != null) 'CrmContactName': crmContactName,
         if (crmLeadUuid != null) 'CrmLeadCleUUID': crmLeadUuid,
         if (crmLeadName != null) 'CrmLeadName': crmLeadName,
-        if (supportTicketUuid != null) 'SupportTicketStkUUID': supportTicketUuid,
+        if (supportTicketUuid != null)
+          'SupportTicketStkUUID': supportTicketUuid,
         if (supportTicketProtocol != null)
           'SupportTicketProtocol': supportTicketProtocol,
         if (supportTicketStatus != null)
