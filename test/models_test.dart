@@ -48,9 +48,10 @@ void main() {
 
   test('the service window: closed, closing soon, or open', () {
     final now = DateTime.utc(2026, 12, 4, 12);
-    ConversationItem at(String? ends, {bool? open}) => ConversationItem.fromJson(
-      conversationJson('c', windowEndsAt: ends, windowOpen: open),
-    )!;
+    ConversationItem at(String? ends, {bool? open}) =>
+        ConversationItem.fromJson(
+          conversationJson('c', windowEndsAt: ends, windowOpen: open),
+        )!;
     expect(at('2026-12-04T11:00:00Z').isWindowClosed(now), isTrue);
     expect(at('2026-12-04T13:00:00Z').isWindowClosed(now), isFalse);
     expect(at('2026-12-04T13:00:00Z').isWindowClosing(now: now), isTrue);
@@ -60,21 +61,43 @@ void main() {
     expect(at(null).isWindowClosed(now), isFalse);
   });
 
-  test('a message page is oldest first and keeps the cursor of the older page', () {
-    final page = MessagePage.fromBody(
-      listBody([
-        messageJson('m3', 'c', sentAt: '2026-12-04T15:03:00Z'),
-        messageJson('m2', 'b', sentAt: '2026-12-04T15:02:00Z', direction: 'outbound', delivery: 'failed'),
-        messageJson('m1', 'a', sentAt: '2026-12-04T15:01:00Z', direction: 'internal', kind: 'note'),
-      ], extra: {'nextBefore': 'm1'}),
-    );
-    expect(page.items.map((m) => m.uuid), ['m1', 'm2', 'm3']);
-    expect(page.nextBefore, 'm1');
-    expect(page.items[0].isNote, isTrue);
-    expect(page.items[1].delivery, MessageDelivery.failed);
-    expect(page.items[2].direction, MessageDirection.inbound);
-    expect(MessagePage.fromBody(listBody([], extra: {'nextBefore': null})).nextBefore, isNull);
-  });
+  test(
+    'a message page is oldest first and keeps the cursor of the older page',
+    () {
+      final page = MessagePage.fromBody(
+        listBody(
+          [
+            messageJson('m3', 'c', sentAt: '2026-12-04T15:03:00Z'),
+            messageJson(
+              'm2',
+              'b',
+              sentAt: '2026-12-04T15:02:00Z',
+              direction: 'outbound',
+              delivery: 'failed',
+            ),
+            messageJson(
+              'm1',
+              'a',
+              sentAt: '2026-12-04T15:01:00Z',
+              direction: 'internal',
+              kind: 'note',
+            ),
+          ],
+          extra: {'nextBefore': 'm1'},
+        ),
+      );
+      expect(page.items.map((m) => m.uuid), ['m1', 'm2', 'm3']);
+      expect(page.nextBefore, 'm1');
+      expect(page.items[0].isNote, isTrue);
+      expect(page.items[1].delivery, MessageDelivery.failed);
+      expect(page.items[2].direction, MessageDirection.inbound);
+      expect(
+        MessagePage.fromBody(listBody([], extra: {'nextBefore': null}))
+            .nextBefore,
+        isNull,
+      );
+    },
+  );
 
   test('the events answer parses items, more and resync', () {
     final batch = EventsBatch.fromBody({
@@ -98,7 +121,10 @@ void main() {
     final summary = UnreadSummary.fromBody({
       'data': {'assignedUnread': 3, 'unassignedOpen': 5, 'assignedOpen': 8},
     });
-    expect((summary.assignedUnread, summary.unassignedOpen, summary.assignedOpen), (3, 5, 8));
+    expect(
+      (summary.assignedUnread, summary.unassignedOpen, summary.assignedOpen),
+      (3, 5, 8),
+    );
   });
 
   test('snooze presets: 1 h, 3 h, tomorrow 08:00 and next Monday 08:00', () {
@@ -109,7 +135,10 @@ void main() {
     expect(presets.tomorrow, DateTime(2026, 12, 5, 8));
     expect(presets.nextWeek, DateTime(2026, 12, 7, 8));
     // On a Monday "next Monday" is a week away.
-    expect(snoozePresets(DateTime(2026, 12, 7, 9)).nextWeek, DateTime(2026, 12, 14, 8));
+    expect(
+      snoozePresets(DateTime(2026, 12, 7, 9)).nextWeek,
+      DateTime(2026, 12, 14, 8),
+    );
   });
 
   test('times: HH:mm today, dd/MM HH:mm otherwise', () {

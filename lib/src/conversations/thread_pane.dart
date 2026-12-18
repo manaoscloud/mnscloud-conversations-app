@@ -157,7 +157,9 @@ class _ThreadHeader extends StatelessWidget {
                               );
                               if (context.mounted) {
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(content: Text(l.ticketProtocolCopied)),
+                                  SnackBar(
+                                    content: Text(l.ticketProtocolCopied),
+                                  ),
                                 );
                               }
                             },
