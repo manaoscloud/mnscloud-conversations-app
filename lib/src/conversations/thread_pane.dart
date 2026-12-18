@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../embed/embed_scope.dart';
@@ -100,6 +101,10 @@ class _ThreadHeader extends StatelessWidget {
     final subtitle = [
       conversation.channelName ?? channelLabel(l, conversation.channel),
       stateLabel(l, conversation.state),
+      if (conversation.supportTicketProtocol != null)
+        conversation.supportTicketProtocol!,
+      if (conversation.supportTicketStatus != null)
+        ticketStatusLabel(l, conversation.supportTicketStatus),
       if (conversation.state == ConversationState.snoozed &&
           conversation.snoozedUntil != null)
         l.snoozedUntil(formatDateTime(conversation.snoozedUntil)),
@@ -138,12 +143,33 @@ class _ThreadHeader extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
+                    InkWell(
+                      key: conversation.supportTicketProtocol == null
+                          ? null
+                          : const Key('ticketProtocol'),
+                      onTap: conversation.supportTicketProtocol == null
+                          ? null
+                          : () async {
+                              await Clipboard.setData(
+                                ClipboardData(
+                                  text: conversation.supportTicketProtocol!,
+                                ),
+                              );
+                              if (context.mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(l.ticketProtocolCopied),
+                                  ),
+                                );
+                              }
+                            },
+                      child: Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
                       ),
                     ),
                   ],

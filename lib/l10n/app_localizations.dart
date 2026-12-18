@@ -358,6 +358,48 @@ abstract class AppLocalizations {
   /// **'Resolved'**
   String get stateResolved;
 
+  /// No description provided for @ticketStatusOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get ticketStatusOpen;
+
+  /// No description provided for @ticketStatusInProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get ticketStatusInProgress;
+
+  /// No description provided for @ticketStatusPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get ticketStatusPending;
+
+  /// No description provided for @ticketStatusResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolved'**
+  String get ticketStatusResolved;
+
+  /// No description provided for @ticketStatusClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Closed'**
+  String get ticketStatusClosed;
+
+  /// No description provided for @ticketStatusCanceled.
+  ///
+  /// In en, this message translates to:
+  /// **'Canceled'**
+  String get ticketStatusCanceled;
+
+  /// No description provided for @ticketProtocolCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Protocol copied.'**
+  String get ticketProtocolCopied;
+
   /// No description provided for @priorityLabel.
   ///
   /// In en, this message translates to:

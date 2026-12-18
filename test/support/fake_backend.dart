@@ -18,8 +18,9 @@ class RecordedRequest {
   /// Path after the API base (`/api/v1/`), without the query.
   String get route => uri.path.replaceFirst('/api/v1/', '');
 
-  Map<String, dynamic> get json =>
-      body.isEmpty ? <String, dynamic>{} : jsonDecode(body) as Map<String, dynamic>;
+  Map<String, dynamic> get json => body.isEmpty
+      ? <String, dynamic>{}
+      : jsonDecode(body) as Map<String, dynamic>;
 }
 
 typedef Handler = FutureOr<http.Response> Function(RecordedRequest request);
@@ -49,7 +50,10 @@ class FakeBackend {
   Iterable<RecordedRequest> where(String method, String route) =>
       requests.where((r) => r.method == method && r.route == route);
 
-  late final MockClient client = MockClient.streaming((request, bodyStream) async {
+  late final MockClient client = MockClient.streaming((
+    request,
+    bodyStream,
+  ) async {
     final body = await bodyStream.bytesToString();
     final recorded = RecordedRequest(
       request.method,
@@ -103,6 +107,10 @@ Map<String, Object?> conversationJson(
   String? accountUuid,
   String priority = 'normal',
   String? offerExpiresAt,
+  String? supportTicketUuid,
+  String? supportTicketProtocol,
+  String? supportTicketStatus,
+  String? supportTicketTypeCode,
 }) => {
   'CnvUUID': uuid,
   'ChannelName': 'Canal $kind',
@@ -123,6 +131,10 @@ Map<String, Object?> conversationJson(
   'CustomerName': customerName,
   'ConversationAccountCvaUUID': accountUuid,
   'OfferExpiresAt': offerExpiresAt,
+  'SupportTicketStkUUID': supportTicketUuid,
+  'SupportTicketProtocol': supportTicketProtocol,
+  'SupportTicketStatus': supportTicketStatus,
+  'SupportTicketTypeCode': supportTicketTypeCode,
 };
 
 /// `item` of the presence routes.
@@ -162,7 +174,10 @@ Map<String, Object?> messageJson(
   'AuthorName': direction == 'inbound' ? null : 'Atendente',
 };
 
-Map<String, Object?> listBody(List<Object?> items, {Map<String, Object?>? extra}) => {
+Map<String, Object?> listBody(
+  List<Object?> items, {
+  Map<String, Object?>? extra,
+}) => {
   'status': 'success',
   'data': {'items': items, 'total': items.length, ...?extra},
 };

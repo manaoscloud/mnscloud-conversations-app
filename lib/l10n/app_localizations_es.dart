@@ -143,6 +143,27 @@ class AppLocalizationsEs extends AppLocalizations {
   String get stateResolved => 'Resuelta';
 
   @override
+  String get ticketStatusOpen => 'Abierto';
+
+  @override
+  String get ticketStatusInProgress => 'En curso';
+
+  @override
+  String get ticketStatusPending => 'Pendiente';
+
+  @override
+  String get ticketStatusResolved => 'Resuelto';
+
+  @override
+  String get ticketStatusClosed => 'Cerrado';
+
+  @override
+  String get ticketStatusCanceled => 'Cancelado';
+
+  @override
+  String get ticketProtocolCopied => 'Protocolo copiado.';
+
+  @override
   String get priorityLabel => 'Prioridad';
 
   @override
