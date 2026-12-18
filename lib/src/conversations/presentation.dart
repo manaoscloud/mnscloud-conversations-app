@@ -81,6 +81,16 @@ String stateLabel(AppLocalizations l, ConversationState state) =>
       ConversationState.resolved => l.stateResolved,
     };
 
+String ticketStatusLabel(AppLocalizations l, String? status) => switch (status) {
+  'open' => l.ticketStatusOpen,
+  'in_progress' => l.ticketStatusInProgress,
+  'pending' => l.ticketStatusPending,
+  'resolved' => l.ticketStatusResolved,
+  'closed' => l.ticketStatusClosed,
+  'canceled' => l.ticketStatusCanceled,
+  _ => status ?? '',
+};
+
 String priorityLabel(AppLocalizations l, ConversationPriority priority) =>
     switch (priority) {
       ConversationPriority.low => l.priorityLow,

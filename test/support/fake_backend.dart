@@ -103,6 +103,10 @@ Map<String, Object?> conversationJson(
   String? accountUuid,
   String priority = 'normal',
   String? offerExpiresAt,
+  String? supportTicketUuid,
+  String? supportTicketProtocol,
+  String? supportTicketStatus,
+  String? supportTicketTypeCode,
 }) => {
   'CnvUUID': uuid,
   'ChannelName': 'Canal $kind',
@@ -123,6 +127,10 @@ Map<String, Object?> conversationJson(
   'CustomerName': customerName,
   'ConversationAccountCvaUUID': accountUuid,
   'OfferExpiresAt': offerExpiresAt,
+  'SupportTicketStkUUID': supportTicketUuid,
+  'SupportTicketProtocol': supportTicketProtocol,
+  'SupportTicketStatus': supportTicketStatus,
+  'SupportTicketTypeCode': supportTicketTypeCode,
 };
 
 /// `item` of the presence routes.

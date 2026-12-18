@@ -130,8 +130,34 @@ void main() {
       expect(find.byKey(const Key('messageList')), findsOneWidget);
       expect(find.byKey(const Key('backToList')), findsNothing);
       expect(find.text('Pode me ajudar?'), findsOneWidget);
+      expect(find.byKey(const Key('ticketProtocol')), findsNothing);
       // Opening the conversation marked it read.
       expect(find.byKey(const Key('unread-c1')), findsNothing);
+    });
+
+    testWidgets('thread header shows and copies the ticket protocol and status', (tester) async {
+      final backend = inboxBackend(
+        mine: [
+          conversationJson(
+            'c1',
+            assignedTo: 'user-1',
+            supportTicketUuid: 'ticket-1',
+            supportTicketProtocol: 'TKT-0001-0002-0003',
+            supportTicketStatus: 'in_progress',
+            supportTicketTypeCode: 'service',
+          ),
+        ],
+      );
+      await openInbox(tester, backend);
+      await openConversation(tester, 'c1');
+
+      expect(find.textContaining('TKT-0001-0002-0003'), findsOneWidget);
+      expect(find.textContaining('Em andamento'), findsOneWidget);
+      expect(find.byKey(const Key('ticketProtocol')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('ticketProtocol')));
+      await tester.pumpAndSettle();
+      expect(find.text('Protocolo copiado.'), findsOneWidget);
     });
 
     testWidgets('messages read oldest to newest, the newest at the bottom', (tester) async {

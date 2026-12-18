@@ -24,6 +24,28 @@ void main() {
     expect(channelGroupOf('whatever'), ChannelGroup.other);
   });
 
+  test('conversation parses optional support ticket fields defensively', () {
+    final conversation = ConversationItem.fromJson(
+      conversationJson(
+        'ticketed',
+        supportTicketUuid: 'ticket-1',
+        supportTicketProtocol: 'TKT-0001-0002-0003',
+        supportTicketStatus: 'in_progress',
+        supportTicketTypeCode: 'service',
+      ),
+    )!;
+    expect(conversation.supportTicketUuid, 'ticket-1');
+    expect(conversation.supportTicketProtocol, 'TKT-0001-0002-0003');
+    expect(conversation.supportTicketStatus, 'in_progress');
+    expect(conversation.supportTicketTypeCode, 'service');
+
+    final withoutTicket = ConversationItem.fromJson(conversationJson('plain'))!;
+    expect(withoutTicket.supportTicketUuid, isNull);
+    expect(withoutTicket.supportTicketProtocol, isNull);
+    expect(withoutTicket.supportTicketStatus, isNull);
+    expect(withoutTicket.supportTicketTypeCode, isNull);
+  });
+
   test('the service window: closed, closing soon, or open', () {
     final now = DateTime.utc(2026, 12, 4, 12);
     ConversationItem at(String? ends, {bool? open}) => ConversationItem.fromJson(

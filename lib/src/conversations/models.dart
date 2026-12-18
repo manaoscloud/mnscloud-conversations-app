@@ -201,6 +201,10 @@ class ConversationItem {
     this.crmContactName,
     this.crmLeadUuid,
     this.crmLeadName,
+    this.supportTicketUuid,
+    this.supportTicketProtocol,
+    this.supportTicketStatus,
+    this.supportTicketTypeCode,
     this.offerExpiresAt,
     this.assigneePresence,
     this.channelCapabilities,
@@ -239,6 +243,13 @@ class ConversationItem {
   final String? crmContactName;
   final String? crmLeadUuid;
   final String? crmLeadName;
+
+  /// Ticket fields are optional because older API responses and conversations
+  /// without a linked ticket do not include them.
+  final String? supportTicketUuid;
+  final String? supportTicketProtocol;
+  final String? supportTicketStatus;
+  final String? supportTicketTypeCode;
 
   /// `OfferExpiresAt`: the automatic assignment waits for the assignee to accept until then.
   final DateTime? offerExpiresAt;
@@ -314,6 +325,10 @@ class ConversationItem {
       crmContactName: _text(json, 'CrmContactName'),
       crmLeadUuid: _text(json, 'CrmLeadCleUUID'),
       crmLeadName: _text(json, 'CrmLeadName'),
+      supportTicketUuid: _text(json, 'SupportTicketStkUUID'),
+      supportTicketProtocol: _text(json, 'SupportTicketProtocol'),
+      supportTicketStatus: _text(json, 'SupportTicketStatus'),
+      supportTicketTypeCode: _text(json, 'SupportTicketTypeCode'),
       offerExpiresAt: _time(json, 'OfferExpiresAt'),
       assigneePresence: _text(json, 'AssigneePresence'),
       channelCapabilities: json['channelCapabilities'] == null
@@ -363,6 +378,13 @@ class ConversationItem {
         if (crmContactName != null) 'CrmContactName': crmContactName,
         if (crmLeadUuid != null) 'CrmLeadCleUUID': crmLeadUuid,
         if (crmLeadName != null) 'CrmLeadName': crmLeadName,
+        if (supportTicketUuid != null) 'SupportTicketStkUUID': supportTicketUuid,
+        if (supportTicketProtocol != null)
+          'SupportTicketProtocol': supportTicketProtocol,
+        if (supportTicketStatus != null)
+          'SupportTicketStatus': supportTicketStatus,
+        if (supportTicketTypeCode != null)
+          'SupportTicketTypeCode': supportTicketTypeCode,
         if (offerExpiresAt != null)
           'OfferExpiresAt': offerExpiresAt!.toUtc().toIso8601String(),
         if (assigneePresence != null) 'AssigneePresence': assigneePresence,
