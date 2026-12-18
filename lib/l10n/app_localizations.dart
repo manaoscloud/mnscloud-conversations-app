@@ -1297,8 +1297,8 @@ abstract class AppLocalizations {
   /// No description provided for @noticeMediaTooLarge.
   ///
   /// In en, this message translates to:
-  /// **'The file is too large (limit 16 MB).'**
-  String get noticeMediaTooLarge;
+  /// **'The file is too large (limit {limit}).'**
+  String noticeMediaTooLarge(String limit);
 
   /// No description provided for @noticeMicDenied.
   ///

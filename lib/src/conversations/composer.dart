@@ -12,6 +12,12 @@ import 'models.dart';
 import 'presentation.dart';
 import 'quick_replies.dart';
 
+bool composerCanAttach(ChannelCapabilities? capabilities) =>
+    capabilities == null || capabilities.media;
+
+bool composerShowsInteractiveControls(ChannelCapabilities? capabilities) =>
+    capabilities == null || capabilities.interactive;
+
 /// Reply / internal note composer with `/` quick replies. Enter sends, Shift+Enter adds a line.
 /// While there is text the app never reloads for an update ([composerActive]).
 class Composer extends StatefulWidget {
@@ -149,7 +155,10 @@ class _ComposerState extends State<Composer> {
     final selection = _text.selection;
     final caret = selection.isValid ? selection.baseOffset : _text.text.length;
     final token = slashTokenAt(_text.text, caret);
-    if (token != null) {
+    if (token != null &&
+        composerShowsInteractiveControls(
+          widget.controller.selected?.channelCapabilities,
+        )) {
       setState(() {
         if (!_quickOpen || token.query != _quickQuery) _quickIndex = 0;
         _quickStart = token.start;
@@ -172,6 +181,11 @@ class _ComposerState extends State<Composer> {
   }
 
   void _toggleQuick() {
+    if (!composerShowsInteractiveControls(
+      widget.controller.selected?.channelCapabilities,
+    )) {
+      return;
+    }
     if (_quickOpen) {
       _closeQuick();
       return;
@@ -389,6 +403,9 @@ class _ComposerState extends State<Composer> {
   ) {
     final offline = controller.isOffline;
     final disabled = blocked || offline || controller.uploading;
+    if (!composerCanAttach(controller.selected?.channelCapabilities)) {
+      return const [];
+    }
     final narrow = MediaQuery.sizeOf(context).width < 600;
     final fileTip = offline
         ? l.offlineActionDisabled
@@ -512,7 +529,10 @@ class _ComposerState extends State<Composer> {
                       ),
                     ),
                   ),
-                if (_quickOpen)
+                if (_quickOpen &&
+                    composerShowsInteractiveControls(
+                      conversation.channelCapabilities,
+                    ))
                   _QuickReplyList(
                     matches: matches,
                     index: _quickIndex,
@@ -557,12 +577,15 @@ class _ComposerState extends State<Composer> {
                         ),
                       ),
                     ),
-                    IconButton(
-                      key: const Key('quickReplies'),
-                      tooltip: l.quickReplies,
-                      icon: const Icon(Icons.bolt),
-                      onPressed: _toggleQuick,
-                    ),
+                    if (composerShowsInteractiveControls(
+                      conversation.channelCapabilities,
+                    ))
+                      IconButton(
+                        key: const Key('quickReplies'),
+                        tooltip: l.quickReplies,
+                        icon: const Icon(Icons.bolt),
+                        onPressed: _toggleQuick,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 4),
@@ -620,7 +643,7 @@ class _ComposerState extends State<Composer> {
                     // The same element stays mounted while a hold-to-talk recording starts, or
                     // the release of the finger would never reach it.
                     if (mediaPlatform.canRecordVoice &&
-                        voiceDeliverable(conversation.channel) &&
+                        composerCanAttach(conversation.channelCapabilities) &&
                         (_recording == null || _holdMode))
                       VoiceButton(
                         key: _voiceKey,
@@ -645,7 +668,8 @@ class _ComposerState extends State<Composer> {
                     if (_recording == null)
                       IconButton.filled(
                         key: const Key('sendMessage'),
-                        tooltip: controller.isOffline && !controller.canQueueOffline
+                        tooltip:
+                            controller.isOffline && !controller.canQueueOffline
                             ? l.offlineActionDisabled
                             : l.send,
                         icon: controller.sending

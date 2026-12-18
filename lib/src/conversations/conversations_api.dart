@@ -19,6 +19,44 @@ class ConversationsApi {
 
   static const pageSize = 100;
   static const messagePageSize = 50;
+  Map<String, ChannelCapabilities>? _channelCapabilities;
+  Future<Map<String, ChannelCapabilities>>? _channelCapabilitiesRequest;
+
+  Future<Map<String, ChannelCapabilities>> channelCapabilities() async {
+    final cached = _channelCapabilities;
+    if (cached != null) return cached;
+    return _channelCapabilitiesRequest ??= _loadChannelCapabilities();
+  }
+
+  Future<Map<String, ChannelCapabilities>> _loadChannelCapabilities() async {
+    final body = await client.get('conversations/channels/capabilities');
+    final root = dataOf(body) ?? (body is Map ? body : const {});
+    final kinds = root['kinds'];
+    final result = <String, ChannelCapabilities>{};
+    if (kinds is Map) {
+      for (final entry in kinds.entries) {
+        if (entry.key is String) {
+          result[entry.key as String] = ChannelCapabilities.fromJson(
+            entry.value,
+          );
+        }
+      }
+    }
+    _channelCapabilities = result;
+    _channelCapabilitiesRequest = null;
+    return result;
+  }
+
+  Future<ConversationItem> _withCapabilities(ConversationItem item) async {
+    final kind = item.channelKind;
+    if (item.channelCapabilities != null || kind == null) return item;
+    try {
+      final capabilities = await channelCapabilities();
+      return item.withChannelCapabilities(capabilities[kind]);
+    } on ApiException {
+      return item;
+    }
+  }
 
   Future<List<ConversationItem>> list({
     required InboxTab tab,
@@ -38,12 +76,16 @@ class ConversationsApi {
         'accountUUID': accountUuid,
       },
     );
-    return [for (final item in itemsOf(body)) ?ConversationItem.fromJson(item)];
+    final parsed = [
+      for (final item in itemsOf(body)) ?ConversationItem.fromJson(item),
+    ];
+    return [for (final item in parsed) await _withCapabilities(item)];
   }
 
   Future<ConversationItem?> get(String uuid) async {
     final body = await client.get('conversations/$uuid');
-    return ConversationItem.fromJson(dataOf(body));
+    final item = ConversationItem.fromJson(dataOf(body));
+    return item == null ? null : _withCapabilities(item);
   }
 
   Future<MessagePage> messages(String uuid, {String? before}) async {

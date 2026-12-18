@@ -654,8 +654,9 @@ class AppLocalizationsEs extends AppLocalizations {
       'No se pudo subir el archivo. Inténtalo de nuevo.';
 
   @override
-  String get noticeMediaTooLarge =>
-      'El archivo es demasiado grande (límite de 16 MB).';
+  String noticeMediaTooLarge(String limit) {
+    return 'El archivo es demasiado grande (límite de $limit).';
+  }
 
   @override
   String get noticeMicDenied =>

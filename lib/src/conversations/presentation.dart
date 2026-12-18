@@ -40,11 +40,6 @@ String formatBytes(int bytes) {
   return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
 }
 
-/// Voice notes (Ogg/Opus) are deliverable on every known channel family: WhatsApp and Telegram
-/// as a voice message, Messenger/Instagram and e-mail as an audio attachment, webchat/internal
-/// through the proxy. Only an unknown channel hides the button.
-bool voiceDeliverable(ChannelGroup group) => group != ChannelGroup.other;
-
 IconData channelIcon(ChannelGroup group) => switch (group) {
   ChannelGroup.whatsapp => Icons.chat,
   ChannelGroup.webchat => Icons.language,
@@ -103,6 +98,25 @@ String deliveryLabel(AppLocalizations l, MessageDelivery delivery) =>
       MessageDelivery.read => l.deliveryRead,
       MessageDelivery.failed => l.deliveryFailed,
     };
+
+MessageDelivery deliveryForCapabilities(
+  MessageDelivery delivery,
+  ChannelCapabilities? capabilities,
+) {
+  // A missing descriptor means this client could not learn the channel's
+  // capabilities. Keep the historical UI in that case; the API remains the
+  // authority for whether the message can actually be delivered.
+  if (capabilities == null) return delivery;
+  if (delivery == MessageDelivery.read && !capabilities.readReceipts) {
+    return capabilities.deliveryReceipts
+        ? MessageDelivery.delivered
+        : MessageDelivery.sent;
+  }
+  if (delivery == MessageDelivery.delivered && !capabilities.deliveryReceipts) {
+    return MessageDelivery.sent;
+  }
+  return delivery;
+}
 
 IconData deliveryIcon(MessageDelivery delivery) => switch (delivery) {
   MessageDelivery.received => Icons.check,

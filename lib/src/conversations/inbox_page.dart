@@ -75,7 +75,9 @@ class _InboxPageState extends State<InboxPage> {
       InboxNotice.offerNotYours => l.toastOfferNotYours,
       InboxNotice.storageUnavailable => l.noticeStorageUnavailable,
       InboxNotice.uploadFailed => l.noticeUploadFailed,
-      InboxNotice.mediaTooLarge => l.noticeMediaTooLarge,
+      InboxNotice.mediaTooLarge => l.noticeMediaTooLarge(
+        event.detail ?? '16 MB',
+      ),
       InboxNotice.micDenied => l.noticeMicDenied,
       InboxNotice.voiceUnsupported => l.noticeVoiceUnsupported,
       InboxNotice.fileInfected => l.noticeFileInfected,

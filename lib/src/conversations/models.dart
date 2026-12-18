@@ -29,6 +29,97 @@ Map<dynamic, dynamic>? dataOf(dynamic body) {
   return data is Map ? data : null;
 }
 
+/// Features supported by one channel connection for agent-to-customer delivery.
+/// The API is the source of truth; malformed or missing values are conservative.
+class ChannelCapabilities {
+  const ChannelCapabilities({
+    this.text = true,
+    this.media = false,
+    this.documents = false,
+    this.maxMediaBytes,
+    this.interactive = false,
+    this.templates = false,
+    this.typing = false,
+    this.deliveryReceipts = false,
+    this.readReceipts = false,
+    this.markRead = false,
+    this.serviceWindowHours,
+    this.customerClose = false,
+    this.surveyNative = false,
+    this.departmentMenu = false,
+  });
+
+  final bool text;
+  final bool media;
+  final bool documents;
+  final int? maxMediaBytes;
+  final bool interactive;
+  final bool templates;
+  final bool typing;
+  final bool deliveryReceipts;
+  final bool readReceipts;
+  final bool markRead;
+  final int? serviceWindowHours;
+  final bool customerClose;
+  final bool surveyNative;
+  final bool departmentMenu;
+
+  static const conservative = ChannelCapabilities();
+
+  static bool _bool(
+    Map<dynamic, dynamic> map,
+    String key, [
+    bool fallback = false,
+  ]) {
+    final value = map[key];
+    return value is bool ? value : fallback;
+  }
+
+  static int? _int(Map<dynamic, dynamic> map, String key) {
+    final value = map[key];
+    if (value == null) return null;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString());
+  }
+
+  static ChannelCapabilities fromJson(dynamic json) {
+    if (json is! Map) return conservative;
+    return ChannelCapabilities(
+      text: _bool(json, 'text', true),
+      media: _bool(json, 'media'),
+      documents: _bool(json, 'documents'),
+      maxMediaBytes: _int(json, 'maxMediaBytes'),
+      interactive: _bool(json, 'interactive'),
+      templates: _bool(json, 'templates'),
+      typing: _bool(json, 'typing'),
+      deliveryReceipts: _bool(json, 'deliveryReceipts'),
+      readReceipts: _bool(json, 'readReceipts'),
+      markRead: _bool(json, 'markRead'),
+      serviceWindowHours: _int(json, 'serviceWindowHours'),
+      customerClose: _bool(json, 'customerClose'),
+      surveyNative: _bool(json, 'surveyNative'),
+      departmentMenu: _bool(json, 'departmentMenu'),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+    'text': text,
+    'media': media,
+    'documents': documents,
+    'maxMediaBytes': maxMediaBytes,
+    'interactive': interactive,
+    'templates': templates,
+    'typing': typing,
+    'deliveryReceipts': deliveryReceipts,
+    'readReceipts': readReceipts,
+    'markRead': markRead,
+    'serviceWindowHours': serviceWindowHours,
+    'customerClose': customerClose,
+    'surveyNative': surveyNative,
+    'departmentMenu': departmentMenu,
+  };
+}
+
 List<Map<dynamic, dynamic>> itemsOf(dynamic body) {
   final data = dataOf(body);
   final items = data?['items'];
@@ -112,6 +203,7 @@ class ConversationItem {
     this.crmLeadName,
     this.offerExpiresAt,
     this.assigneePresence,
+    this.channelCapabilities,
     this.rawJson,
   });
 
@@ -153,6 +245,7 @@ class ConversationItem {
 
   /// `AssigneePresence`: `CvpStatus` of the assignee (available, busy, away, offline) or null.
   final String? assigneePresence;
+  final ChannelCapabilities? channelCapabilities;
 
   /// Original API row map when parsed from JSON (stored verbatim in the encrypted offline cache).
   final Map<String, Object?>? rawJson;
@@ -223,6 +316,9 @@ class ConversationItem {
       crmLeadName: _text(json, 'CrmLeadName'),
       offerExpiresAt: _time(json, 'OfferExpiresAt'),
       assigneePresence: _text(json, 'AssigneePresence'),
+      channelCapabilities: json['channelCapabilities'] == null
+          ? null
+          : ChannelCapabilities.fromJson(json['channelCapabilities']),
       rawJson: {
         for (final entry in json.entries) entry.key.toString(): entry.value,
       },
@@ -270,41 +366,51 @@ class ConversationItem {
         if (offerExpiresAt != null)
           'OfferExpiresAt': offerExpiresAt!.toUtc().toIso8601String(),
         if (assigneePresence != null) 'AssigneePresence': assigneePresence,
+        if (channelCapabilities != null)
+          'channelCapabilities': channelCapabilities!.toJson(),
       };
 
-  ConversationItem copyWith({int? unreadCount, bool clearOffer = false}) =>
-      ConversationItem(
-        uuid: uuid,
-        channelName: channelName,
-        channelKind: channelKind,
-        accountUuid: accountUuid,
-        accountName: accountName,
-        contactName: contactName,
-        contactPhone: contactPhone,
-        contactEmail: contactEmail,
-        contactExternalId: contactExternalId,
-        lastMessage: lastMessage,
-        unreadCount: unreadCount ?? this.unreadCount,
-        state: state,
-        priority: priority,
-        assignedUserUuid: assignedUserUuid,
-        assignedName: assignedName,
-        teamUuid: teamUuid,
-        lastMessageAt: lastMessageAt,
-        subject: subject,
-        serviceWindowEndsAt: serviceWindowEndsAt,
-        windowOpen: windowOpen,
-        snoozedUntil: snoozedUntil,
-        revision: revision,
-        customerUuid: customerUuid,
-        customerName: customerName,
-        crmContactUuid: crmContactUuid,
-        crmContactName: crmContactName,
-        crmLeadUuid: crmLeadUuid,
-        crmLeadName: crmLeadName,
-        offerExpiresAt: clearOffer ? null : offerExpiresAt,
-        assigneePresence: assigneePresence,
-      );
+  ConversationItem copyWith({
+    int? unreadCount,
+    bool clearOffer = false,
+    ChannelCapabilities? channelCapabilities,
+  }) => ConversationItem(
+    uuid: uuid,
+    channelName: channelName,
+    channelKind: channelKind,
+    accountUuid: accountUuid,
+    accountName: accountName,
+    contactName: contactName,
+    contactPhone: contactPhone,
+    contactEmail: contactEmail,
+    contactExternalId: contactExternalId,
+    lastMessage: lastMessage,
+    unreadCount: unreadCount ?? this.unreadCount,
+    state: state,
+    priority: priority,
+    assignedUserUuid: assignedUserUuid,
+    assignedName: assignedName,
+    teamUuid: teamUuid,
+    lastMessageAt: lastMessageAt,
+    subject: subject,
+    serviceWindowEndsAt: serviceWindowEndsAt,
+    windowOpen: windowOpen,
+    snoozedUntil: snoozedUntil,
+    revision: revision,
+    customerUuid: customerUuid,
+    customerName: customerName,
+    crmContactUuid: crmContactUuid,
+    crmContactName: crmContactName,
+    crmLeadUuid: crmLeadUuid,
+    crmLeadName: crmLeadName,
+    offerExpiresAt: clearOffer ? null : offerExpiresAt,
+    assigneePresence: assigneePresence,
+    channelCapabilities: channelCapabilities ?? this.channelCapabilities,
+    rawJson: rawJson,
+  );
+
+  ConversationItem withChannelCapabilities(ChannelCapabilities? value) =>
+      copyWith(channelCapabilities: value);
 }
 
 enum MessageDirection { inbound, outbound, internal }
