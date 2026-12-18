@@ -402,7 +402,7 @@ void main() {
 
   group('sign-out confirmation with unsent items', () {
     testWidgets('prompts before discarding unsent outbox items and wipes on confirm', (tester) async {
-      final now = DateTime.utc(2026, 12, 6, 12, 0);
+      final now = DateTime.now().toUtc();
       final backend = inboxBackend();
       backend.json('GET', 'user/profile', {
         'data': {'UserUUID': 'user-1', 'Email': 'ana@example.com', 'FirstName': 'Ana', 'LastName': 'Lima'},
