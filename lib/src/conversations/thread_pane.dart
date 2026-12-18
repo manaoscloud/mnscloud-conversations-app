@@ -348,6 +348,7 @@ class _Messages extends StatelessWidget {
           return MessageBubble(
             message: messages[forward],
             load: attachmentLoaderOf(controller),
+            capabilities: controller.selected?.channelCapabilities,
           );
         },
       ),
@@ -357,12 +358,18 @@ class _Messages extends StatelessWidget {
 
 /// One message: inbound (left), outbound (right, with delivery state) or internal note.
 class MessageBubble extends StatelessWidget {
-  const MessageBubble({super.key, required this.message, this.load});
+  const MessageBubble({
+    super.key,
+    required this.message,
+    this.load,
+    this.capabilities,
+  });
 
   final MessageItem message;
 
   /// Fetches an attachment through the authenticated proxy; without it media is not drawn.
   final AttachmentLoader? load;
+  final ChannelCapabilities? capabilities;
 
   @override
   Widget build(BuildContext context) {
@@ -382,6 +389,7 @@ class MessageBubble extends StatelessWidget {
         ? scheme.onPrimaryContainer
         : scheme.onSurface;
     final failed = message.delivery == MessageDelivery.failed;
+    final delivery = deliveryForCapabilities(message.delivery, capabilities);
     return Align(
       alignment: outbound || note
           ? Alignment.centerRight
@@ -459,13 +467,13 @@ class MessageBubble extends StatelessWidget {
                   if (outbound) ...[
                     const SizedBox(width: 4),
                     Tooltip(
-                      message: deliveryLabel(l, message.delivery),
+                      message: deliveryLabel(l, delivery),
                       child: Icon(
-                        deliveryIcon(message.delivery),
+                        deliveryIcon(delivery),
                         key: Key('delivery-${message.uuid}'),
                         size: 14,
                         color: failed ? scheme.error : foreground,
-                        semanticLabel: deliveryLabel(l, message.delivery),
+                        semanticLabel: deliveryLabel(l, delivery),
                       ),
                     ),
                   ],

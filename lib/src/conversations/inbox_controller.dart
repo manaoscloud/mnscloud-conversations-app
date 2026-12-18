@@ -176,7 +176,8 @@ class InboxController extends ChangeNotifier {
 
   // ---- Offline state proxies ----------------------------------------------------------------
 
-  bool get isOffline => (networkBlocked?.call() ?? false) || (offline?.isOffline ?? false);
+  bool get isOffline =>
+      (networkBlocked?.call() ?? false) || (offline?.isOffline ?? false);
 
   /// True while the session is an unconfirmed offline boot: no call to the server whatever the
   /// state of the offline controller.
@@ -513,7 +514,10 @@ class InboxController extends ChangeNotifier {
         : ReplyKind.reply;
     notifyListeners();
     await loadThread();
-    if (_selected?.uuid == conversation.uuid && conversation.unreadCount > 0) {
+    if (_selected?.uuid == conversation.uuid &&
+        conversation.unreadCount > 0 &&
+        (conversation.channelCapabilities == null ||
+            conversation.channelCapabilities!.markRead)) {
       await markRead(conversation.uuid);
     }
   }
@@ -831,8 +835,21 @@ class InboxController extends ChangeNotifier {
     if (conversation == null || _uploading || _sending || isOffline) {
       return false;
     }
-    if (bytes.isEmpty || bytes.length > maxUploadBytes) {
-      _emit(InboxNotice.mediaTooLarge);
+    final capabilities = conversation.channelCapabilities;
+    // A missing descriptor is an unavailable capability lookup, not a
+    // statement that the channel cannot receive media. Preserve the legacy
+    // behavior and let the API reject unsupported content.
+    if (capabilities != null && !capabilities.media) return false;
+    // The client/platform cap always applies. A known channel descriptor may
+    // narrow it further, but it must never widen the platform limit.
+    final channelMaxBytes = capabilities?.maxMediaBytes;
+    final maxBytes = channelMaxBytes == null
+        ? maxUploadBytes
+        : channelMaxBytes < maxUploadBytes
+        ? channelMaxBytes
+        : maxUploadBytes;
+    if (bytes.isEmpty || bytes.length > maxBytes) {
+      _emit(InboxNotice.mediaTooLarge, _formatByteLimit(maxBytes));
       return false;
     }
     final conversationUuid = conversation.uuid;
@@ -892,7 +909,7 @@ class InboxController extends ChangeNotifier {
         _emit(InboxNotice.scanUnavailable);
       } else if (error.status == 413) {
         _pendingMedia = null;
-        _emit(InboxNotice.mediaTooLarge);
+        _emit(InboxNotice.mediaTooLarge, _formatByteLimit(maxBytes));
       } else if (error.code == clientMessageConflictCode) {
         _pendingMedia = null;
         _emit(InboxNotice.sendFailed);
@@ -908,6 +925,13 @@ class InboxController extends ChangeNotifier {
       _uploading = false;
       notifyListeners();
     }
+  }
+
+  static String _formatByteLimit(int? bytes) {
+    final value = bytes ?? maxUploadBytes;
+    if (value % (1024 * 1024) == 0) return '${value ~/ (1024 * 1024)} MB';
+    if (value % 1024 == 0) return '${value ~/ 1024} KB';
+    return '$value B';
   }
 
   /// Bytes of a message attachment through the authenticated proxy, cached for this session
