@@ -109,6 +109,19 @@ class _ThreadHeader extends StatelessWidget {
           conversation.snoozedUntil != null)
         l.snoozedUntil(formatDateTime(conversation.snoozedUntil)),
     ].join(' · ');
+    final closeDetails =
+        conversation.resolved &&
+            (conversation.closedBy != null ||
+                conversation.closeReasonName != null)
+        ? [
+            if (conversation.closedBy != null)
+              closedByLabel(l, conversation.closedBy!),
+            if (conversation.closeReasonName != null)
+              conversation.closeReasonName!,
+            if (conversation.reopenCount > 0)
+              l.reopenCount(conversation.reopenCount),
+          ].join(' · ')
+        : null;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
@@ -204,6 +217,8 @@ class _ThreadHeader extends StatelessWidget {
               ),
             ),
           const SizedBox(height: 6),
+          if (closeDetails != null)
+            Text(closeDetails, key: const Key('closedMetadata')),
           Wrap(
             spacing: 8,
             runSpacing: 4,
@@ -270,7 +285,8 @@ class _ThreadHeader extends StatelessWidget {
                     label: Text(l.actionClose),
                     onPressed: controller.isOffline
                         ? null
-                        : () => unawaited(controller.resolve()),
+                        : () =>
+                              unawaited(closeConversation(context, controller)),
                   ),
                 ),
             ],

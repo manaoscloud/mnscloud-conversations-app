@@ -81,6 +81,14 @@ String stateLabel(AppLocalizations l, ConversationState state) =>
       ConversationState.resolved => l.stateResolved,
     };
 
+String closedByLabel(AppLocalizations l, String closedBy) => switch (closedBy) {
+  'agent' => l.closedByAgent,
+  'customer' => l.closedByCustomer,
+  'inactivity' => l.closedByInactivity,
+  'system' => l.closedBySystem,
+  _ => closedBy,
+};
+
 String ticketStatusLabel(AppLocalizations l, String? status) =>
     switch (status) {
       'open' => l.ticketStatusOpen,

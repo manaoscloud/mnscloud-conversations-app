@@ -205,6 +205,11 @@ class ConversationItem {
     this.supportTicketProtocol,
     this.supportTicketStatus,
     this.supportTicketTypeCode,
+    this.closedBy,
+    this.closeReasonCode,
+    this.closeReasonName,
+    this.closeNote,
+    this.reopenCount = 0,
     this.offerExpiresAt,
     this.assigneePresence,
     this.channelCapabilities,
@@ -250,6 +255,11 @@ class ConversationItem {
   final String? supportTicketProtocol;
   final String? supportTicketStatus;
   final String? supportTicketTypeCode;
+  final String? closedBy;
+  final String? closeReasonCode;
+  final String? closeReasonName;
+  final String? closeNote;
+  final int reopenCount;
 
   /// `OfferExpiresAt`: the automatic assignment waits for the assignee to accept until then.
   final DateTime? offerExpiresAt;
@@ -329,6 +339,11 @@ class ConversationItem {
       supportTicketProtocol: _text(json, 'SupportTicketProtocol'),
       supportTicketStatus: _text(json, 'SupportTicketStatus'),
       supportTicketTypeCode: _text(json, 'SupportTicketTypeCode'),
+      closedBy: _text(json, 'CnvClosedBy'),
+      closeReasonCode: _text(json, 'CloseReasonCode'),
+      closeReasonName: _text(json, 'CloseReasonName'),
+      closeNote: _text(json, 'CnvCloseNote'),
+      reopenCount: _int(json, 'CnvReopenCount') ?? 0,
       offerExpiresAt: _time(json, 'OfferExpiresAt'),
       assigneePresence: _text(json, 'AssigneePresence'),
       channelCapabilities: json['channelCapabilities'] == null
@@ -386,6 +401,11 @@ class ConversationItem {
           'SupportTicketStatus': supportTicketStatus,
         if (supportTicketTypeCode != null)
           'SupportTicketTypeCode': supportTicketTypeCode,
+        if (closedBy != null) 'CnvClosedBy': closedBy,
+        if (closeReasonCode != null) 'CloseReasonCode': closeReasonCode,
+        if (closeReasonName != null) 'CloseReasonName': closeReasonName,
+        if (closeNote != null) 'CnvCloseNote': closeNote,
+        'CnvReopenCount': reopenCount,
         if (offerExpiresAt != null)
           'OfferExpiresAt': offerExpiresAt!.toUtc().toIso8601String(),
         if (assigneePresence != null) 'AssigneePresence': assigneePresence,
@@ -426,6 +446,15 @@ class ConversationItem {
     crmContactName: crmContactName,
     crmLeadUuid: crmLeadUuid,
     crmLeadName: crmLeadName,
+    supportTicketUuid: supportTicketUuid,
+    supportTicketProtocol: supportTicketProtocol,
+    supportTicketStatus: supportTicketStatus,
+    supportTicketTypeCode: supportTicketTypeCode,
+    closedBy: closedBy,
+    closeReasonCode: closeReasonCode,
+    closeReasonName: closeReasonName,
+    closeNote: closeNote,
+    reopenCount: reopenCount,
     offerExpiresAt: clearOffer ? null : offerExpiresAt,
     assigneePresence: assigneePresence,
     channelCapabilities: channelCapabilities ?? this.channelCapabilities,
@@ -434,6 +463,30 @@ class ConversationItem {
 
   ConversationItem withChannelCapabilities(ChannelCapabilities? value) =>
       copyWith(channelCapabilities: value);
+}
+
+class ConversationCloseReason {
+  const ConversationCloseReason({
+    required this.uuid,
+    required this.code,
+    required this.name,
+  });
+
+  final String uuid;
+  final String code;
+  final String name;
+
+  static ConversationCloseReason? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    final uuid = _text(json, 'CcrUUID');
+    final code = _text(json, 'CcrCode');
+    if (uuid == null || code == null) return null;
+    return ConversationCloseReason(
+      uuid: uuid,
+      code: code,
+      name: _text(json, 'CcrName') ?? code,
+    );
+  }
 }
 
 enum MessageDirection { inbound, outbound, internal }
