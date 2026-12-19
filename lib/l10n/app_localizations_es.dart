@@ -276,7 +276,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get closedBySystem => 'Sistema';
 
   @override
-  String reopenCount(int count) => 'Reabierta $count veces';
+  String reopenCount(int count) {
+    return 'Reabierta $count veces';
+  }
 
   @override
   String get actionReopen => 'Reabrir';
