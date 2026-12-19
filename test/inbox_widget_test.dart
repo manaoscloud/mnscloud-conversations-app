@@ -559,17 +559,94 @@ void main() {
       'resolve sends CnvState resolved with the revision and confirms',
       (tester) async {
         final backend = withUpdates();
+        backend.json('POST', 'conversations/c1/close', {
+          'data': conversationJson(
+            'c1',
+            assignedTo: 'user-1',
+            state: 'resolved',
+            revision: 2,
+          ),
+        });
         await openInbox(tester, backend);
         await openConversation(tester, 'c1');
         await tester.tap(find.byKey(const Key('actionResolve')));
         await tester.pumpAndSettle();
-        expect(backend.where('PUT', 'conversations/c1').single.json, {
-          'CnvRevision': 1,
-          'CnvState': 'resolved',
+        expect(find.byKey(const Key('closeDialog')), findsOneWidget);
+        await tester.tap(find.byKey(const Key('confirmClose')));
+        await tester.pumpAndSettle();
+        expect(backend.where('POST', 'conversations/c1/close').single.json, {
+          'revision': 1,
+          'resolveTicket': false,
         });
         expect(find.text('Conversa resolvida.'), findsOneWidget);
       },
     );
+
+    testWidgets('close dialog sends reason, note and ticket choice', (
+      tester,
+    ) async {
+      final backend = withUpdates();
+      backend.json(
+        'GET',
+        'conversations/close-reasons',
+        listBody([
+          {
+            'CcrUUID': 'reason-1',
+            'CcrCode': 'resolved',
+            'CcrName': 'Resolvido',
+          },
+        ]),
+      );
+      backend.json('POST', 'conversations/c1/close', {
+        'data': conversationJson(
+          'c1',
+          assignedTo: 'user-1',
+          state: 'resolved',
+          revision: 2,
+        ),
+      });
+      await openInbox(tester, backend);
+      await openConversation(tester, 'c1');
+      await tester.tap(find.byKey(const Key('actionResolve')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('closeReason')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Resolvido').last);
+      await tester.enterText(
+        find.byKey(const Key('closeNote')),
+        'Concluído pelo atendente',
+      );
+      await tester.tap(find.byKey(const Key('confirmClose')));
+      await tester.pumpAndSettle();
+      expect(backend.where('POST', 'conversations/c1/close').single.json, {
+        'revision': 1,
+        'reasonUUID': 'reason-1',
+        'note': 'Concluído pelo atendente',
+        'resolveTicket': false,
+      });
+    });
+
+    testWidgets('thread header displays who closed, reason and reopen count', (
+      tester,
+    ) async {
+      final backend = inboxBackend();
+      final closed = conversationJson(
+        'c1',
+        assignedTo: 'user-1',
+        state: 'resolved',
+      );
+      closed['CnvClosedBy'] = 'customer';
+      closed['CloseReasonName'] = 'Pedido do cliente';
+      closed['CnvReopenCount'] = 2;
+      backend.json('GET', 'conversations', listBody([closed]));
+      backend.json('GET', 'conversations/c1', {'data': closed});
+      await openInbox(tester, backend);
+      await openConversation(tester, 'c1');
+      expect(find.byKey(const Key('closedMetadata')), findsOneWidget);
+      expect(find.textContaining('customer'), findsOneWidget);
+      expect(find.textContaining('Pedido do cliente'), findsOneWidget);
+      expect(find.textContaining('reopen: 2'), findsOneWidget);
+    });
 
     testWidgets(
       'take appears for a conversation of the queue and assigns it to me',
@@ -680,13 +757,15 @@ void main() {
       tester,
     ) async {
       final backend = withUpdates();
-      backend.json('PUT', 'conversations/c1', {
+      backend.json('POST', 'conversations/c1/close', {
         'code': 'CONVERSATION_CONFLICT',
       }, status: 409);
       await openInbox(tester, backend);
       await openConversation(tester, 'c1');
       final before = backend.where('GET', 'conversations/c1').length;
       await tester.tap(find.byKey(const Key('actionResolve')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('confirmClose')));
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Outra pessoa alterou esta conversa'),

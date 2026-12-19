@@ -9,7 +9,12 @@ import 'models.dart';
 import 'presence_widgets.dart';
 
 /// Moments offered by "Snooze": in 1 h, in 3 h, tomorrow 08:00 and next Monday 08:00.
-({DateTime inOneHour, DateTime inThreeHours, DateTime tomorrow, DateTime nextWeek})
+({
+  DateTime inOneHour,
+  DateTime inThreeHours,
+  DateTime tomorrow,
+  DateTime nextWeek,
+})
 snoozePresets(DateTime now) {
   final tomorrow = DateTime(now.year, now.month, now.day + 1, 8);
   final daysToMonday = (DateTime.monday - now.weekday + 7) % 7;
@@ -54,6 +59,169 @@ Future<void> snoozeConversation(
   if (until != null) await controller.snooze(until);
 }
 
+Future<void> closeConversation(
+  BuildContext context,
+  InboxController controller,
+) async {
+  final result = await showDialog<CloseConversationResult>(
+    context: context,
+    builder: (_) => CloseConversationDialog(
+      api: controller.api,
+      accountUuid: controller.selected?.accountUuid,
+      hasTicket: controller.selected?.supportTicketUuid != null,
+    ),
+  );
+  if (result == null) return;
+  await controller.closeConversation(
+    reasonUuid: result.reasonUuid,
+    note: result.note,
+    resolveTicket: result.resolveTicket,
+  );
+}
+
+class CloseConversationResult {
+  const CloseConversationResult({
+    this.reasonUuid,
+    this.note,
+    this.resolveTicket = false,
+  });
+
+  final String? reasonUuid;
+  final String? note;
+  final bool resolveTicket;
+}
+
+class CloseConversationDialog extends StatefulWidget {
+  const CloseConversationDialog({
+    super.key,
+    required this.api,
+    this.accountUuid,
+    this.hasTicket = false,
+  });
+
+  final ConversationsApi api;
+  final String? accountUuid;
+  final bool hasTicket;
+
+  @override
+  State<CloseConversationDialog> createState() =>
+      _CloseConversationDialogState();
+}
+
+class _CloseConversationDialogState extends State<CloseConversationDialog> {
+  final _note = TextEditingController();
+  List<ConversationCloseReason> _reasons = const [];
+  String? _reasonUuid;
+  bool _resolveTicket = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadReasons());
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadReasons() async {
+    try {
+      final reasons = await widget.api.closeReasons(
+        accountUuid: widget.accountUuid,
+      );
+      if (mounted) setState(() => _reasons = reasons);
+    } on Object {
+      // A close without a reason remains valid for older tenants/API versions.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AlertDialog(
+      key: const Key('closeDialog'),
+      title: Text(l.actionClose),
+      content: SizedBox(
+        width: 380,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DropdownButtonFormField<String>(
+              key: const Key('closeReason'),
+              value: _reasonUuid,
+              decoration: InputDecoration(labelText: _closeReasonLabel(l)),
+              items: [
+                for (final reason in _reasons)
+                  DropdownMenuItem(
+                    value: reason.uuid,
+                    child: Text(reason.name),
+                  ),
+              ],
+              onChanged: (value) => setState(() => _reasonUuid = value),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('closeNote'),
+              controller: _note,
+              maxLength: 500,
+              minLines: 2,
+              maxLines: 4,
+              decoration: InputDecoration(labelText: _closeNoteLabel(l)),
+            ),
+            if (widget.hasTicket)
+              CheckboxListTile(
+                key: const Key('resolveTicket'),
+                contentPadding: EdgeInsets.zero,
+                value: _resolveTicket,
+                onChanged: (value) =>
+                    setState(() => _resolveTicket = value ?? false),
+                title: Text(_resolveTicketLabel(l)),
+                controlAffinity: ListTileControlAffinity.leading,
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const Key('confirmClose'),
+          onPressed: () => Navigator.of(context).pop(
+            CloseConversationResult(
+              reasonUuid: _reasonUuid,
+              note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+              resolveTicket: _resolveTicket,
+            ),
+          ),
+          child: Text(l.actionClose),
+        ),
+      ],
+    );
+  }
+}
+
+String _closeReasonLabel(AppLocalizations l) => switch (l.localeName) {
+  'en' => 'Reason',
+  'es' => 'Motivo',
+  _ => 'Motivo',
+};
+
+String _closeNoteLabel(AppLocalizations l) => switch (l.localeName) {
+  'en' => 'Note (optional)',
+  'es' => 'Nota (opcional)',
+  _ => 'Nota (opcional)',
+};
+
+String _resolveTicketLabel(AppLocalizations l) => switch (l.localeName) {
+  'en' => 'Also resolve the ticket',
+  'es' => 'Resolver también el ticket',
+  _ => 'Resolver também o chamado',
+};
+
 class SnoozeDialog extends StatelessWidget {
   const SnoozeDialog({super.key, this.now});
 
@@ -74,9 +242,8 @@ class SnoozeDialog extends StatelessWidget {
       initialTime: const TimeOfDay(hour: 8, minute: 0),
     );
     if (time == null || !context.mounted) return;
-    Navigator.of(
-      context,
-    ).pop(DateTime(date.year, date.month, date.day, time.hour, time.minute));
+    Navigator.of(context)
+        .pop(DateTime(date.year, date.month, date.day, time.hour, time.minute));
   }
 
   @override
@@ -99,8 +266,16 @@ class SnoozeDialog extends StatelessWidget {
           children: [
             option(const Key('snooze-1h'), l.snooze1h, presets.inOneHour),
             option(const Key('snooze-3h'), l.snooze3h, presets.inThreeHours),
-            option(const Key('snooze-tomorrow'), l.snoozeTomorrow, presets.tomorrow),
-            option(const Key('snooze-week'), l.snoozeNextWeek, presets.nextWeek),
+            option(
+              const Key('snooze-tomorrow'),
+              l.snoozeTomorrow,
+              presets.tomorrow,
+            ),
+            option(
+              const Key('snooze-week'),
+              l.snoozeNextWeek,
+              presets.nextWeek,
+            ),
             ListTile(
               key: const Key('snooze-pick'),
               leading: const Icon(Icons.edit_calendar),
@@ -150,7 +325,9 @@ class _TransferDialogState extends State<TransferDialog> {
 
   Future<void> _loadPresence() async {
     try {
-      final team = await widget.api.teamPresence(accountUuid: widget.accountUuid);
+      final team = await widget.api.teamPresence(
+        accountUuid: widget.accountUuid,
+      );
       if (!mounted) return;
       setState(() => _presence = {for (final t in team) t.uuid: t.status});
     } on Object {
@@ -187,7 +364,10 @@ class _TransferDialogState extends State<TransferDialog> {
 
   void _onChanged(String _) {
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 300), () => unawaited(_load()));
+    _debounce = Timer(
+      const Duration(milliseconds: 300),
+      () => unawaited(_load()),
+    );
   }
 
   @override

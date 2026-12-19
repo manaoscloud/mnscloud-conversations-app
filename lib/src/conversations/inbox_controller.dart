@@ -995,6 +995,41 @@ class InboxController extends ChangeNotifier {
   Future<bool> resolve() =>
       _update({'CnvState': 'resolved'}, InboxNotice.closed);
 
+  Future<bool> closeConversation({
+    String? reasonUuid,
+    String? note,
+    bool resolveTicket = false,
+  }) async {
+    final conversation = _selected;
+    if (conversation == null || isOffline) return false;
+    try {
+      final updated = await api.close(
+        conversation.uuid,
+        revision: conversation.revision,
+        reasonUuid: reasonUuid,
+        note: note,
+        resolveTicket: resolveTicket,
+      );
+      if (updated != null) {
+        _noteAssignee(updated, quiet: true);
+        if (_selected?.uuid == conversation.uuid) _selected = updated;
+        notifyListeners();
+      }
+      _emit(InboxNotice.closed);
+      await Future.wait([loadList(silent: true), refreshUnread()]);
+      return true;
+    } on ApiException catch (error) {
+      if (error.isUnauthorized) return false;
+      if (error.isConflict) {
+        _emit(InboxNotice.conflict);
+        await reloadOpen();
+      } else {
+        _emit(InboxNotice.actionFailed);
+      }
+      return false;
+    }
+  }
+
   Future<bool> reopen() => _update({'CnvState': 'open'}, InboxNotice.reopened);
 
   Future<bool> snooze(DateTime until) => _update({
