@@ -114,11 +114,12 @@ class _ThreadHeader extends StatelessWidget {
             (conversation.closedBy != null ||
                 conversation.closeReasonName != null)
         ? [
-            if (conversation.closedBy != null) conversation.closedBy!,
+            if (conversation.closedBy != null)
+              closedByLabel(l, conversation.closedBy!),
             if (conversation.closeReasonName != null)
               conversation.closeReasonName!,
             if (conversation.reopenCount > 0)
-              'reopen: ${conversation.reopenCount}',
+              l.reopenCount(conversation.reopenCount),
           ].join(' · ')
         : null;
 

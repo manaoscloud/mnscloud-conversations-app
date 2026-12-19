@@ -199,8 +199,7 @@ class ConversationsApi {
       query: {'status': '1', 'limit': '100', 'accountUUID': accountUuid},
     );
     return [
-      for (final item in itemsOf(body))
-        if (ConversationCloseReason.fromJson(item) case final reason?) reason,
+      for (final item in itemsOf(body)) ?ConversationCloseReason.fromJson(item),
     ];
   }
 
@@ -221,7 +220,7 @@ class ConversationsApi {
       },
     );
     final data = dataOf(response);
-    return ConversationItem.fromJson(data?['conversation'] ?? data);
+    return ConversationItem.fromJson(data?['item'] ?? data);
   }
 
   Future<List<QuickReply>> quickReplies({String? accountUuid}) async {

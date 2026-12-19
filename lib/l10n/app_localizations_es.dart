@@ -264,6 +264,21 @@ class AppLocalizationsEs extends AppLocalizations {
   String get resolveTicketLabel => 'Resolver también el ticket';
 
   @override
+  String get closedByAgent => 'Agente';
+
+  @override
+  String get closedByCustomer => 'Cliente';
+
+  @override
+  String get closedByInactivity => 'Inactividad';
+
+  @override
+  String get closedBySystem => 'Sistema';
+
+  @override
+  String reopenCount(int count) => 'Reabierta $count veces';
+
+  @override
   String get actionReopen => 'Reabrir';
 
   @override

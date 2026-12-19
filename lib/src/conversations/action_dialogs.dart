@@ -150,7 +150,7 @@ class _CloseConversationDialogState extends State<CloseConversationDialog> {
           children: [
             DropdownButtonFormField<String>(
               key: const Key('closeReason'),
-              value: _reasonUuid,
+              initialValue: _reasonUuid,
               decoration: InputDecoration(labelText: _closeReasonLabel(l)),
               items: [
                 for (final reason in _reasons)

@@ -560,12 +560,18 @@ void main() {
       (tester) async {
         final backend = withUpdates();
         backend.json('POST', 'conversations/c1/close', {
-          'data': conversationJson(
-            'c1',
-            assignedTo: 'user-1',
-            state: 'resolved',
-            revision: 2,
-          ),
+          'data': {
+            'item': conversationJson(
+              'c1',
+              assignedTo: 'user-1',
+              state: 'resolved',
+              revision: 2,
+            ),
+            'closeMessageUUID': null,
+            'closeMessageDelivery': null,
+            'finalMessageReason': null,
+            'alreadyClosed': false,
+          },
         });
         await openInbox(tester, backend);
         await openConversation(tester, 'c1');
@@ -598,12 +604,18 @@ void main() {
         ]),
       );
       backend.json('POST', 'conversations/c1/close', {
-        'data': conversationJson(
-          'c1',
-          assignedTo: 'user-1',
-          state: 'resolved',
-          revision: 2,
-        ),
+        'data': {
+          'item': conversationJson(
+            'c1',
+            assignedTo: 'user-1',
+            state: 'resolved',
+            revision: 2,
+          ),
+          'closeMessageUUID': null,
+          'closeMessageDelivery': null,
+          'finalMessageReason': null,
+          'alreadyClosed': false,
+        },
       });
       await openInbox(tester, backend);
       await openConversation(tester, 'c1');
@@ -643,9 +655,9 @@ void main() {
       await openInbox(tester, backend);
       await openConversation(tester, 'c1');
       expect(find.byKey(const Key('closedMetadata')), findsOneWidget);
-      expect(find.textContaining('customer'), findsOneWidget);
+      expect(find.textContaining('Cliente'), findsOneWidget);
       expect(find.textContaining('Pedido do cliente'), findsOneWidget);
-      expect(find.textContaining('reopen: 2'), findsOneWidget);
+      expect(find.textContaining('Reaberta 2 vezes'), findsOneWidget);
     });
 
     testWidgets(
