@@ -253,6 +253,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actionClose => 'Resolve';
 
   @override
+  String get closeReasonLabel => 'Reason';
+
+  @override
+  String get closeNoteLabel => 'Note (optional)';
+
+  @override
+  String get resolveTicketLabel => 'Also resolve the ticket';
+
+  @override
   String get actionReopen => 'Reopen';
 
   @override
