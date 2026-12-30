@@ -254,6 +254,32 @@ class AppLocalizationsPt extends AppLocalizations {
   String get actionClose => 'Resolver';
 
   @override
+  String get closeReasonLabel => 'Motivo';
+
+  @override
+  String get closeNoteLabel => 'Nota (opcional)';
+
+  @override
+  String get resolveTicketLabel => 'Resolver também o chamado';
+
+  @override
+  String get closedByAgent => 'Atendente';
+
+  @override
+  String get closedByCustomer => 'Cliente';
+
+  @override
+  String get closedByInactivity => 'Inatividade';
+
+  @override
+  String get closedBySystem => 'Sistema';
+
+  @override
+  String reopenCount(int count) {
+    return 'Reaberta $count vezes';
+  }
+
+  @override
   String get actionReopen => 'Reabrir';
 
   @override

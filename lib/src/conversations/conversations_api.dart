@@ -191,6 +191,38 @@ class ConversationsApi {
     return ConversationItem.fromJson(data?['conversation'] ?? data);
   }
 
+  Future<List<ConversationCloseReason>> closeReasons({
+    String? accountUuid,
+  }) async {
+    final body = await client.get(
+      'conversations/close-reasons',
+      query: {'status': '1', 'limit': '100', 'accountUUID': accountUuid},
+    );
+    return [
+      for (final item in itemsOf(body)) ?ConversationCloseReason.fromJson(item),
+    ];
+  }
+
+  Future<ConversationItem?> close(
+    String uuid, {
+    required int? revision,
+    String? reasonUuid,
+    String? note,
+    bool resolveTicket = false,
+  }) async {
+    final response = await client.post(
+      'conversations/$uuid/close',
+      body: {
+        'revision': ?revision,
+        'reasonUUID': ?reasonUuid,
+        'note': ?note,
+        'resolveTicket': resolveTicket,
+      },
+    );
+    final data = dataOf(response);
+    return ConversationItem.fromJson(data?['item'] ?? data);
+  }
+
   Future<List<QuickReply>> quickReplies({String? accountUuid}) async {
     final body = await client.get(
       'conversations/quick-replies',

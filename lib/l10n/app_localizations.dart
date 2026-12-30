@@ -568,6 +568,54 @@ abstract class AppLocalizations {
   /// **'Resolve'**
   String get actionClose;
 
+  /// No description provided for @closeReasonLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason'**
+  String get closeReasonLabel;
+
+  /// No description provided for @closeNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Note (optional)'**
+  String get closeNoteLabel;
+
+  /// No description provided for @resolveTicketLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Also resolve the ticket'**
+  String get resolveTicketLabel;
+
+  /// No description provided for @closedByAgent.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent'**
+  String get closedByAgent;
+
+  /// No description provided for @closedByCustomer.
+  ///
+  /// In en, this message translates to:
+  /// **'Customer'**
+  String get closedByCustomer;
+
+  /// No description provided for @closedByInactivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Inactivity'**
+  String get closedByInactivity;
+
+  /// No description provided for @closedBySystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get closedBySystem;
+
+  /// No description provided for @reopenCount.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopened {count} times'**
+  String reopenCount(int count);
+
   /// No description provided for @actionReopen.
   ///
   /// In en, this message translates to:
