@@ -525,10 +525,16 @@ class ConversationItem {
       }
     }
 
-    put('SupportTicketUUID', ['SupportTicketUUID', 'StkUUID', 'uuid']);
+    put('SupportTicketStkUUID', [
+      'SupportTicketStkUUID',
+      'SupportTicketUUID',
+      'StkUUID',
+      'uuid',
+    ]);
     put('SupportTicketProtocol', [
       'SupportTicketProtocol',
       'SupportTicketID',
+      'Protocol',
       'protocol',
     ]);
     put('SupportTicketStatus', ['SupportTicketStatus', 'Status', 'status']);
@@ -548,6 +554,12 @@ class ConversationItem {
     put('SupportTicketSnapshotPresent', [
       'SupportTicketSnapshotPresent',
       'snapshotPresent',
+      'ResolutionSnapshotAvailable',
+    ]);
+    put('SupportTicketSnapshotAt', [
+      'SupportTicketSnapshotAt',
+      'snapshotAt',
+      'ResolutionSnapshotAt',
     ]);
     return ConversationItem.fromJson(merged) ?? this;
   }

@@ -86,8 +86,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('ticketTransferTeam')));
-    await tester.tap(find.text('Financeiro').last);
+    // Target selection is optional in this validation case; the server still
+    // enforces that a real transfer has a target.
     await tester.tap(find.byKey(const Key('confirmTicketTransfer')));
     await tester.pump();
     expect(find.text('A nota é obrigatória'), findsOneWidget);
