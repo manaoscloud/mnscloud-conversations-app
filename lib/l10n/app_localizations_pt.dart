@@ -162,33 +162,48 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get ticketLabel => 'Chamado';
+
   @override
   String get ticketTransferTitle => 'Transferir chamado';
+
   @override
   String get transferTicket => 'Transferir chamado';
+
   @override
   String get destinationTeam => 'Setor de destino';
+
   @override
   String get optionalAttendant => 'Atendente (opcional)';
+
   @override
   String get requiredNote => 'Nota obrigatória';
+
   @override
   String get requiredNoteError => 'A nota é obrigatória';
+
   @override
   String get conversationClosed => 'Conversa encerrada';
+
   @override
   String get ticketResolved => 'Chamado resolvido';
+
   @override
   String get resolveTicketAction => 'Resolver chamado';
+
   @override
   String get snapshotSaved => 'Retrato da conversa salvo';
+
   @override
   String get snapshotAvailable => 'Retrato imutável disponível';
+
   @override
-  String ticketForwarded(String sector) =>
-      'Seu chamado foi encaminhado ao setor $sector.';
+  String ticketForwarded(String sector) {
+    return 'Seu chamado foi encaminhado ao setor $sector.';
+  }
+
   @override
   String get versionConflict => 'Conflito de versão';
+
   @override
   String get ticketNotFound => 'Chamado não encontrado';
 

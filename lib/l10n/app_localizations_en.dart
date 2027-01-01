@@ -162,33 +162,48 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get ticketLabel => 'Ticket';
+
   @override
   String get ticketTransferTitle => 'Transfer ticket';
+
   @override
   String get transferTicket => 'Transfer ticket';
+
   @override
   String get destinationTeam => 'Destination team';
+
   @override
   String get optionalAttendant => 'Attendant (optional)';
+
   @override
   String get requiredNote => 'Required note';
+
   @override
   String get requiredNoteError => 'The note is required';
+
   @override
   String get conversationClosed => 'Conversation closed';
+
   @override
   String get ticketResolved => 'Ticket resolved';
+
   @override
   String get resolveTicketAction => 'Resolve ticket';
+
   @override
   String get snapshotSaved => 'Conversation snapshot saved';
+
   @override
   String get snapshotAvailable => 'Immutable snapshot available';
+
   @override
-  String ticketForwarded(String sector) =>
-      'Your ticket was forwarded to the $sector department.';
+  String ticketForwarded(String sector) {
+    return 'Your ticket was forwarded to the $sector department.';
+  }
+
   @override
   String get versionConflict => 'Version conflict';
+
   @override
   String get ticketNotFound => 'Ticket not found';
 
