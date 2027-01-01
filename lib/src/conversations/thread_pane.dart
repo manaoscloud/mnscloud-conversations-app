@@ -101,8 +101,6 @@ class _ThreadHeader extends StatelessWidget {
     final subtitle = [
       conversation.channelName ?? channelLabel(l, conversation.channel),
       stateLabel(l, conversation.state),
-      if (conversation.supportTicketStatus != null)
-        ticketStatusLabel(l, conversation.supportTicketStatus),
       if (conversation.state == ConversationState.snoozed &&
           conversation.snoozedUntil != null)
         l.snoozedUntil(formatDateTime(conversation.snoozedUntil)),
@@ -175,7 +173,11 @@ class _ThreadHeader extends StatelessWidget {
                               }
                             },
                       child: Text(
-                        subtitle,
+                        [
+                          if (conversation.supportTicketProtocol != null)
+                            conversation.supportTicketProtocol!,
+                          subtitle,
+                        ].join(' · '),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(

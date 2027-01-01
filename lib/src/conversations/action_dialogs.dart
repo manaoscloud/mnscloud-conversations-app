@@ -379,12 +379,13 @@ class _TicketTransferDialogState extends State<TicketTransferDialog> {
         widget.api.teams(),
         widget.api.members(),
       ]);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _teams = values[0];
           _members = values[1];
           _loading = false;
         });
+      }
     } on Object {
       if (mounted) setState(() => _loading = false);
     }
