@@ -246,22 +246,6 @@ class ConversationsApi {
     return TicketMutationResult.fromBody(response);
   }
 
-  Future<TicketMutationResult> resolveTicket(
-    String ticketUuid, {
-    required int? expectedRevision,
-    required String idempotencyKey,
-  }) async {
-    final response = await client.post(
-      'support/tickets/$ticketUuid/resolve',
-      retry: false,
-      body: {
-        'expectedRevision': ?expectedRevision,
-        'idempotencyKey': idempotencyKey,
-      },
-    );
-    return TicketMutationResult.fromBody(response);
-  }
-
   Future<List<QuickReply>> quickReplies({String? accountUuid}) async {
     final body = await client.get(
       'conversations/quick-replies',

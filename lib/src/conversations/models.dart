@@ -525,13 +525,24 @@ class ConversationItem {
       }
     }
 
-    put('SupportTicketStatus', ['SupportTicketStatus', 'status']);
+    put('SupportTicketUUID', ['SupportTicketUUID', 'StkUUID', 'uuid']);
+    put('SupportTicketProtocol', [
+      'SupportTicketProtocol',
+      'SupportTicketID',
+      'protocol',
+    ]);
+    put('SupportTicketStatus', ['SupportTicketStatus', 'Status', 'status']);
     put('SupportTicketRevision', [
       'SupportTicketRevision',
       'StkRevision',
       'revision',
     ]);
-    put('SupportTicketTeamName', ['SupportTicketTeamName', 'teamName']);
+    put('SupportTicketTeamName', [
+      'SupportTicketTeamName',
+      'SupportTeamName',
+      'TeamName',
+      'teamName',
+    ]);
     put('SupportTicketTimeline', ['SupportTicketTimeline', 'timeline']);
     put('SupportTicketSnapshotAt', ['SupportTicketSnapshotAt', 'snapshotAt']);
     put('SupportTicketSnapshotPresent', [
@@ -589,7 +600,10 @@ class TicketMutationResult {
     final conversation = ConversationItem.fromJson(
       data['conversation'] ?? data['item'],
     );
-    final ticket = data['ticket'] is Map ? data['ticket'] as Map : null;
+    // Support desk mutations return the canonical ticket directly in `data`.
+    // Keep accepting the older nested shape for compatibility with existing
+    // tenants and fixtures.
+    final ticket = data['ticket'] is Map ? data['ticket'] as Map : data;
     return TicketMutationResult(conversation: conversation, ticket: ticket);
   }
 }

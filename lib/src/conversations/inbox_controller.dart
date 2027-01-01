@@ -1113,17 +1113,14 @@ class InboxController extends ChangeNotifier {
     _ticketMutating = true;
     _ticketActionError = null;
     try {
-      final result = await api.resolveTicket(
-        ticketUuid,
-        expectedRevision:
-            conversation.supportTicketRevision ?? conversation.revision,
-        idempotencyKey: newUuidV4(),
+      // CS2 resolves the linked ticket as part of the conversation close
+      // mutation; there is no standalone /support/tickets/:uuid/resolve route.
+      final updated = await api.close(
+        conversation.uuid,
+        revision: conversation.revision,
+        resolveTicket: true,
       );
-      if (result.conversation != null) {
-        _selected = result.conversation;
-      } else if (result.ticket != null) {
-        _selected = conversation.withTicketResult(result.ticket!);
-      }
+      if (updated != null) _selected = updated;
       notifyListeners();
       return true;
     } on ApiException catch (error) {

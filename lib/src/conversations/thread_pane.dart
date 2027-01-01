@@ -101,8 +101,6 @@ class _ThreadHeader extends StatelessWidget {
     final subtitle = [
       conversation.channelName ?? channelLabel(l, conversation.channel),
       stateLabel(l, conversation.state),
-      if (conversation.supportTicketProtocol != null)
-        conversation.supportTicketProtocol!,
       if (conversation.supportTicketStatus != null)
         ticketStatusLabel(l, conversation.supportTicketStatus),
       if (conversation.state == ConversationState.snoozed &&
@@ -305,11 +303,8 @@ class _TicketSection extends StatelessWidget {
   final InboxController controller;
   final ConversationItem conversation;
 
-  bool get _terminal => const {
-    'closed',
-    'canceled',
-    'resolved',
-  }.contains(conversation.supportTicketStatus);
+  bool get _terminal =>
+      const {'closed', 'canceled'}.contains(conversation.supportTicketStatus);
 
   @override
   Widget build(BuildContext context) {
