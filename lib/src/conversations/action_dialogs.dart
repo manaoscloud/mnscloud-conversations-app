@@ -451,7 +451,7 @@ class _TicketTransferDialogState extends State<TicketTransferDialog> {
                     controller: _note,
                     minLines: 2,
                     maxLines: 4,
-                    maxLength: 500,
+                    maxLength: 2000,
                     decoration: InputDecoration(
                       labelText: l.requiredNote,
                       errorText: _error,

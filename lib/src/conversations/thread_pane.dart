@@ -153,9 +153,6 @@ class _ThreadHeader extends StatelessWidget {
                       ),
                     ),
                     InkWell(
-                      key: conversation.supportTicketProtocol == null
-                          ? null
-                          : const Key('ticketProtocol'),
                       onTap: conversation.supportTicketProtocol == null
                           ? null
                           : () async {
@@ -178,6 +175,9 @@ class _ThreadHeader extends StatelessWidget {
                             conversation.supportTicketProtocol!,
                           subtitle,
                         ].join(' · '),
+                        key: conversation.supportTicketProtocol == null
+                            ? null
+                            : const Key('ticketProtocol'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -371,7 +371,11 @@ class _TicketSection extends StatelessWidget {
                 contentPadding: EdgeInsets.zero,
                 dense: true,
                 leading: const Icon(Icons.forward_to_inbox_outlined),
-                title: Text(l.ticketForwarded(event.sector)),
+                title: Text(
+                  event.message?.trim().isNotEmpty == true
+                      ? event.message!
+                      : l.ticketForwarded(event.sector),
+                ),
                 subtitle: event.note == null
                     ? null
                     : Text('${l.internalNote}: ${event.note}'),

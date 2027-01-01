@@ -49,15 +49,20 @@ void main() {
         'SupportTicketStatus': 'open',
         'SupportTicketTimeline': [
           {
-            'kind': 'transfer',
-            'sector': 'Financeiro',
-            'note': 'Nota interna confidencial',
+            'Type': 'transfer',
+            'DestinationTeamName': 'Financeiro',
+            'Message': 'Seu chamado foi encaminhado ao setor Financeiro.',
+            'Note': 'Nota interna confidencial',
           },
         ],
       })!;
 
       expect(conversation.state, ConversationState.resolved);
       expect(conversation.ticketTimeline.single.sector, 'Financeiro');
+      expect(
+        conversation.ticketTimeline.single.message,
+        'Seu chamado foi encaminhado ao setor Financeiro.',
+      );
       expect(
         conversation.ticketTimeline.single.note,
         'Nota interna confidencial',

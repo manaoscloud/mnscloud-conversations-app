@@ -569,12 +569,16 @@ class TicketTimelineEvent {
   const TicketTimelineEvent({
     required this.kind,
     required this.sector,
+    this.message,
     this.note,
     this.createdAt,
   });
 
   final String kind;
   final String sector;
+  /// Customer-safe event text returned by the API. This is distinct from [note],
+  /// which is an attendant-only internal note.
+  final String? message;
   final String? note;
   final DateTime? createdAt;
 
@@ -582,9 +586,18 @@ class TicketTimelineEvent {
     if (json is! Map) return null;
     return TicketTimelineEvent(
       kind: _firstText(json, ['kind', 'event', 'Type']) ?? 'transfer',
-      sector: _firstText(json, ['sector', 'teamName', 'SupportTeamName']) ?? '',
+      sector: _firstText(json, [
+            'sector',
+            'teamName',
+            'SupportTeamName',
+            'DestinationTeamName',
+          ]) ??
+          '',
+      message: _firstText(json, ['message', 'Message', 'customerSafeMessage']),
       note: _firstText(json, ['note', 'internalNote', 'Note']),
-      createdAt: _time(json, 'createdAt') ?? _time(json, 'CreatedAt'),
+      createdAt: _time(json, 'createdAt') ??
+          _time(json, 'CreatedAt') ??
+          _time(json, 'DateCreated'),
     );
   }
 
@@ -596,6 +609,7 @@ class TicketTimelineEvent {
   Map<String, Object?> toJson() => {
     'kind': kind,
     'sector': sector,
+    if (message != null) 'message': message,
     if (note != null) 'note': note,
     if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
   };
