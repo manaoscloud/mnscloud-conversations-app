@@ -47,6 +47,28 @@ Future<void> transferConversation(
   if (target != null) await controller.transfer(target);
 }
 
+Future<void> transferTicket(
+  BuildContext context,
+  InboxController controller,
+) async {
+  final result = await showDialog<TicketTransferResult>(
+    context: context,
+    builder: (_) => TicketTransferDialog(
+      api: controller.api,
+      ticketRevision:
+          controller.selected?.supportTicketRevision ??
+          controller.selected?.revision,
+    ),
+  );
+  if (result != null) {
+    await controller.transferTicket(
+      note: result.note,
+      team: result.team,
+      member: result.member,
+    );
+  }
+}
+
 /// Asks until when and snoozes the conversation.
 Future<void> snoozeConversation(
   BuildContext context,
@@ -305,6 +327,155 @@ class TransferDialog extends StatefulWidget {
 
   @override
   State<TransferDialog> createState() => _TransferDialogState();
+}
+
+class TicketTransferResult {
+  const TicketTransferResult({required this.note, this.team, this.member});
+
+  final String note;
+  final Assignee? team;
+  final Assignee? member;
+}
+
+class TicketTransferDialog extends StatefulWidget {
+  const TicketTransferDialog({
+    super.key,
+    required this.api,
+    this.ticketRevision,
+  });
+
+  final ConversationsApi api;
+  final int? ticketRevision;
+
+  @override
+  State<TicketTransferDialog> createState() => _TicketTransferDialogState();
+}
+
+class _TicketTransferDialogState extends State<TicketTransferDialog> {
+  final _note = TextEditingController();
+  List<Assignee> _teams = const [];
+  List<Assignee> _members = const [];
+  Assignee? _team;
+  Assignee? _member;
+  String? _error;
+  bool _loading = true;
+  bool _submitting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_load());
+  }
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final values = await Future.wait([
+        widget.api.teams(),
+        widget.api.members(),
+      ]);
+      if (mounted) {
+        setState(() {
+          _teams = values[0];
+          _members = values[1];
+          _loading = false;
+        });
+      }
+    } on Object {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void _submit() {
+    if (_submitting) return;
+    if (_note.text.trim().isEmpty) {
+      setState(() => _error = AppLocalizations.of(context)!.requiredNoteError);
+      return;
+    }
+    if (_team == null && _member == null) return;
+    _submitting = true;
+    Navigator.of(context).pop(
+      TicketTransferResult(
+        note: _note.text.trim(),
+        team: _team,
+        member: _member,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    return AlertDialog(
+      key: const Key('ticketTransferDialog'),
+      title: Text(l.ticketTransferTitle),
+      content: SizedBox(
+        width: 400,
+        child: _loading
+            ? const SizedBox(
+                height: 180,
+                child: Center(child: CircularProgressIndicator()),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  DropdownButtonFormField<Assignee>(
+                    key: const Key('ticketTransferTeam'),
+                    initialValue: _team,
+                    decoration: InputDecoration(labelText: l.destinationTeam),
+                    items: [
+                      for (final value in _teams)
+                        DropdownMenuItem(value: value, child: Text(value.name)),
+                    ],
+                    onChanged: (value) => setState(() => _team = value),
+                  ),
+                  const SizedBox(height: 10),
+                  DropdownButtonFormField<Assignee>(
+                    key: const Key('ticketTransferMember'),
+                    initialValue: _member,
+                    decoration: InputDecoration(labelText: l.optionalAttendant),
+                    items: [
+                      for (final value in _members)
+                        DropdownMenuItem(value: value, child: Text(value.name)),
+                    ],
+                    onChanged: (value) => setState(() => _member = value),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    key: const Key('ticketTransferNote'),
+                    controller: _note,
+                    minLines: 2,
+                    maxLines: 4,
+                    maxLength: 2000,
+                    decoration: InputDecoration(
+                      labelText: l.requiredNote,
+                      errorText: _error,
+                    ),
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                  ),
+                ],
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l.cancel),
+        ),
+        FilledButton(
+          key: const Key('confirmTicketTransfer'),
+          onPressed: _submit,
+          child: Text(l.transferTicket),
+        ),
+      ],
+    );
+  }
 }
 
 class _TransferDialogState extends State<TransferDialog> {

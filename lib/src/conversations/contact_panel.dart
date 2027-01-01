@@ -11,11 +11,7 @@ import 'presentation.dart';
 /// customer / CRM records and the "Open in App" link of the customer. A side column on wide
 /// screens, a bottom sheet on narrow ones ([showContactSheet]).
 class ContactPanel extends StatelessWidget {
-  const ContactPanel({
-    super.key,
-    required this.conversation,
-    this.openInApp,
-  });
+  const ContactPanel({super.key, required this.conversation, this.openInApp});
 
   final ConversationItem conversation;
 

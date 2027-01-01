@@ -394,6 +394,96 @@ abstract class AppLocalizations {
   /// **'Canceled'**
   String get ticketStatusCanceled;
 
+  /// No description provided for @ticketLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket'**
+  String get ticketLabel;
+
+  /// No description provided for @ticketTransferTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer ticket'**
+  String get ticketTransferTitle;
+
+  /// No description provided for @transferTicket.
+  ///
+  /// In en, this message translates to:
+  /// **'Transfer ticket'**
+  String get transferTicket;
+
+  /// No description provided for @destinationTeam.
+  ///
+  /// In en, this message translates to:
+  /// **'Destination team'**
+  String get destinationTeam;
+
+  /// No description provided for @optionalAttendant.
+  ///
+  /// In en, this message translates to:
+  /// **'Attendant (optional)'**
+  String get optionalAttendant;
+
+  /// No description provided for @requiredNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Required note'**
+  String get requiredNote;
+
+  /// No description provided for @requiredNoteError.
+  ///
+  /// In en, this message translates to:
+  /// **'The note is required'**
+  String get requiredNoteError;
+
+  /// No description provided for @conversationClosed.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation closed'**
+  String get conversationClosed;
+
+  /// No description provided for @ticketResolved.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket resolved'**
+  String get ticketResolved;
+
+  /// No description provided for @resolveTicketAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Resolve ticket'**
+  String get resolveTicketAction;
+
+  /// No description provided for @snapshotSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation snapshot saved'**
+  String get snapshotSaved;
+
+  /// No description provided for @snapshotAvailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Immutable snapshot available'**
+  String get snapshotAvailable;
+
+  /// No description provided for @ticketForwarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Your ticket was forwarded to the {sector} department.'**
+  String ticketForwarded(String sector);
+
+  /// No description provided for @versionConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'Version conflict'**
+  String get versionConflict;
+
+  /// No description provided for @ticketNotFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Ticket not found'**
+  String get ticketNotFound;
+
   /// No description provided for @ticketProtocolCopied.
   ///
   /// In en, this message translates to:

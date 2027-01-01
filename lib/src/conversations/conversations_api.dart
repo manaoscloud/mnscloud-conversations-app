@@ -223,6 +223,28 @@ class ConversationsApi {
     return ConversationItem.fromJson(data?['item'] ?? data);
   }
 
+  Future<TicketMutationResult> transferTicket(
+    String ticketUuid, {
+    String? targetTeamUuid,
+    String? targetAssignedToUserUuid,
+    required String note,
+    required int? expectedRevision,
+    required String idempotencyKey,
+  }) async {
+    final response = await client.post(
+      'support/tickets/$ticketUuid/transfer',
+      retry: false,
+      body: {
+        'targetTeamUUID': ?targetTeamUuid,
+        'targetAssignedToUserUUID': ?targetAssignedToUserUuid,
+        'note': note.trim(),
+        'expectedRevision': ?expectedRevision,
+        'idempotencyKey': idempotencyKey,
+      },
+    );
+    return TicketMutationResult.fromBody(response);
+  }
+
   Future<List<QuickReply>> quickReplies({String? accountUuid}) async {
     final body = await client.get(
       'conversations/quick-replies',

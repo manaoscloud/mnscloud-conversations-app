@@ -181,8 +181,14 @@ void main() {
         await openInbox(tester, backend);
         await openConversation(tester, 'c1');
 
-        expect(find.textContaining('TKT-0001-0002-0003'), findsOneWidget);
-        expect(find.textContaining('Em andamento'), findsOneWidget);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('ticketProtocol')),
+            matching: find.textContaining('TKT-0001-0002-0003'),
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('Em atendimento'), findsOneWidget);
         expect(find.byKey(const Key('ticketProtocol')), findsOneWidget);
 
         String? copied;
