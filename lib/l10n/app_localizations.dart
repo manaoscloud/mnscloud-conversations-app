@@ -394,6 +394,22 @@ abstract class AppLocalizations {
   /// **'Canceled'**
   String get ticketStatusCanceled;
 
+  String get ticketLabel;
+  String get ticketTransferTitle;
+  String get transferTicket;
+  String get destinationTeam;
+  String get optionalAttendant;
+  String get requiredNote;
+  String get requiredNoteError;
+  String get conversationClosed;
+  String get ticketResolved;
+  String get resolveTicketAction;
+  String get snapshotSaved;
+  String get snapshotAvailable;
+  String ticketForwarded(String sector);
+  String get versionConflict;
+  String get ticketNotFound;
+
   /// No description provided for @ticketProtocolCopied.
   ///
   /// In en, this message translates to:

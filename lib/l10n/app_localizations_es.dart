@@ -161,6 +161,38 @@ class AppLocalizationsEs extends AppLocalizations {
   String get ticketStatusCanceled => 'Cancelado';
 
   @override
+  String get ticketLabel => 'Ticket';
+  @override
+  String get ticketTransferTitle => 'Transferir ticket';
+  @override
+  String get transferTicket => 'Transferir ticket';
+  @override
+  String get destinationTeam => 'Sector de destino';
+  @override
+  String get optionalAttendant => 'Agente (opcional)';
+  @override
+  String get requiredNote => 'Nota obligatoria';
+  @override
+  String get requiredNoteError => 'La nota es obligatoria';
+  @override
+  String get conversationClosed => 'Conversación cerrada';
+  @override
+  String get ticketResolved => 'Ticket resuelto';
+  @override
+  String get resolveTicketAction => 'Resolver ticket';
+  @override
+  String get snapshotSaved => 'Retrato de la conversación guardado';
+  @override
+  String get snapshotAvailable => 'Retrato inmutable disponible';
+  @override
+  String ticketForwarded(String sector) =>
+      'Su ticket fue derivado al sector $sector.';
+  @override
+  String get versionConflict => 'Conflicto de versión';
+  @override
+  String get ticketNotFound => 'Ticket no encontrado';
+
+  @override
   String get ticketProtocolCopied => 'Protocolo copiado.';
 
   @override

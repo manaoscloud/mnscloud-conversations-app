@@ -97,7 +97,7 @@ String ticketStatusLabel(AppLocalizations l, String? status) =>
       'resolved' => l.ticketStatusResolved,
       'closed' => l.ticketStatusClosed,
       'canceled' => l.ticketStatusCanceled,
-      _ => status ?? '',
+      _ => l.ticketLabel,
     };
 
 String priorityLabel(AppLocalizations l, ConversationPriority priority) =>

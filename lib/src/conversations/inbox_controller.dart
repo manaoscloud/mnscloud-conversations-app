@@ -147,6 +147,8 @@ class InboxController extends ChangeNotifier {
   bool _loadingThread = false;
   bool _loadingOlder = false;
   bool _sending = false;
+  bool _ticketMutating = false;
+  String? _ticketActionError;
   ReplyKind _replyKind = ReplyKind.reply;
   int _threadRequest = 0;
   _PendingMessage? _pending;
@@ -169,6 +171,7 @@ class InboxController extends ChangeNotifier {
   bool get loadingThread => _loadingThread;
   bool get loadingOlder => _loadingOlder;
   bool get sending => _sending;
+  String? get ticketActionError => _ticketActionError;
   ReplyKind get replyKind => _replyKind;
 
   /// `clientMessageId` of the draft that failed to send: reused when the same draft is retried.
@@ -1048,6 +1051,96 @@ class InboxController extends ChangeNotifier {
     InboxNotice.transferred,
     detail: target.name,
   );
+
+  Future<bool> transferTicket({
+    required String note,
+    Assignee? team,
+    Assignee? member,
+  }) async {
+    final conversation = _selected;
+    final ticketUuid = conversation?.supportTicketUuid;
+    if (conversation == null ||
+        ticketUuid == null ||
+        isOffline ||
+        _ticketMutating) {
+      return false;
+    }
+    _ticketMutating = true;
+    _ticketActionError = null;
+    try {
+      final result = await api.transferTicket(
+        ticketUuid,
+        targetTeamUuid: team?.uuid,
+        targetAssignedToUserUuid: member?.uuid,
+        note: note,
+        expectedRevision:
+            conversation.supportTicketRevision ?? conversation.revision,
+        idempotencyKey: newUuidV4(),
+      );
+      if (result.conversation != null) {
+        _selected = result.conversation;
+      } else if (result.ticket != null) {
+        _selected = conversation.withTicketResult(result.ticket!);
+      }
+      notifyListeners();
+      await loadList(silent: true);
+      return true;
+    } on ApiException catch (error) {
+      if (error.status == 404) {
+        _ticketActionError = 'notFound';
+      } else if (error.isConflict) {
+        _ticketActionError = 'conflict';
+        _emit(InboxNotice.conflict);
+      } else if (!error.isUnauthorized) {
+        _emit(InboxNotice.actionFailed);
+      }
+      notifyListeners();
+      return false;
+    } finally {
+      _ticketMutating = false;
+    }
+  }
+
+  Future<bool> resolveTicket() async {
+    final conversation = _selected;
+    final ticketUuid = conversation?.supportTicketUuid;
+    if (conversation == null ||
+        ticketUuid == null ||
+        isOffline ||
+        _ticketMutating) {
+      return false;
+    }
+    _ticketMutating = true;
+    _ticketActionError = null;
+    try {
+      final result = await api.resolveTicket(
+        ticketUuid,
+        expectedRevision:
+            conversation.supportTicketRevision ?? conversation.revision,
+        idempotencyKey: newUuidV4(),
+      );
+      if (result.conversation != null) {
+        _selected = result.conversation;
+      } else if (result.ticket != null) {
+        _selected = conversation.withTicketResult(result.ticket!);
+      }
+      notifyListeners();
+      return true;
+    } on ApiException catch (error) {
+      if (error.status == 404) {
+        _ticketActionError = 'notFound';
+      } else if (error.isConflict) {
+        _ticketActionError = 'conflict';
+        _emit(InboxNotice.conflict);
+      } else if (!error.isUnauthorized) {
+        _emit(InboxNotice.actionFailed);
+      }
+      notifyListeners();
+      return false;
+    } finally {
+      _ticketMutating = false;
+    }
+  }
 
   Future<bool> _update(
     Map<String, Object?> changes,

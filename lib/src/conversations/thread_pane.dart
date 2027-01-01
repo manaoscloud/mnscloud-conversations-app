@@ -291,7 +291,119 @@ class _ThreadHeader extends StatelessWidget {
                 ),
             ],
           ),
+          if (conversation.supportTicketUuid != null)
+            _TicketSection(controller: controller, conversation: conversation),
         ],
+      ),
+    );
+  }
+}
+
+class _TicketSection extends StatelessWidget {
+  const _TicketSection({required this.controller, required this.conversation});
+
+  final InboxController controller;
+  final ConversationItem conversation;
+
+  bool get _terminal => const {
+    'closed',
+    'canceled',
+    'resolved',
+  }.contains(conversation.supportTicketStatus);
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final status = conversation.supportTicketStatus == 'resolved'
+        ? l.ticketResolved
+        : ticketStatusLabel(l, conversation.supportTicketStatus);
+    return Card(
+      key: const Key('linkedTicketSection'),
+      margin: const EdgeInsets.only(top: 10),
+      child: Padding(
+        padding: const EdgeInsets.all(10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    conversation.supportTicketProtocol ?? l.ticketLabel,
+                    style: theme.textTheme.titleSmall,
+                  ),
+                ),
+                Text(status, key: const Key('ticketState')),
+              ],
+            ),
+            if (conversation.state == ConversationState.resolved)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l.conversationClosed,
+                  key: const Key('conversationClosed'),
+                ),
+              ),
+            if (conversation.ticketSnapshotPresent)
+              ListTile(
+                key: const Key('ticketSnapshotIndicator'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.lock_outline),
+                title: Text(l.snapshotSaved),
+                subtitle: Text(
+                  conversation.ticketSnapshotAt == null
+                      ? l.snapshotAvailable
+                      : formatDateTime(conversation.ticketSnapshotAt),
+                ),
+              ),
+            if (controller.ticketActionError != null)
+              Text(
+                controller.ticketActionError == 'notFound'
+                    ? l.ticketNotFound
+                    : l.versionConflict,
+                key: const Key('ticketActionError'),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            for (final event in conversation.ticketTimeline)
+              ListTile(
+                key: Key(
+                  'ticket-event-${event.kind}-${event.createdAt?.millisecondsSinceEpoch ?? 0}',
+                ),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                leading: const Icon(Icons.forward_to_inbox_outlined),
+                title: Text(l.ticketForwarded(event.sector)),
+                subtitle: event.note == null
+                    ? null
+                    : Text('${l.internalNote}: ${event.note}'),
+              ),
+            Wrap(
+              spacing: 8,
+              children: [
+                if (!_terminal)
+                  OutlinedButton.icon(
+                    key: const Key('ticketTransferAction'),
+                    icon: const Icon(Icons.swap_horiz),
+                    label: Text(l.transferTicket),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(transferTicket(context, controller)),
+                  ),
+                if (!_terminal)
+                  FilledButton.tonalIcon(
+                    key: const Key('ticketResolveAction'),
+                    icon: const Icon(Icons.check_circle_outline),
+                    label: Text(l.resolveTicketAction),
+                    onPressed: controller.isOffline
+                        ? null
+                        : () => unawaited(controller.resolveTicket()),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -223,6 +223,45 @@ class ConversationsApi {
     return ConversationItem.fromJson(data?['item'] ?? data);
   }
 
+  Future<TicketMutationResult> transferTicket(
+    String ticketUuid, {
+    String? targetTeamUuid,
+    String? targetAssignedToUserUuid,
+    required String note,
+    required int? expectedRevision,
+    required String idempotencyKey,
+  }) async {
+    final response = await client.post(
+      'support/tickets/$ticketUuid/transfer',
+      retry: false,
+      body: {
+        if (targetTeamUuid != null) 'targetTeamUUID': targetTeamUuid,
+        if (targetAssignedToUserUuid != null)
+          'targetAssignedToUserUUID': targetAssignedToUserUuid,
+        'note': note.trim(),
+        'expectedRevision': ?expectedRevision,
+        'idempotencyKey': idempotencyKey,
+      },
+    );
+    return TicketMutationResult.fromBody(response);
+  }
+
+  Future<TicketMutationResult> resolveTicket(
+    String ticketUuid, {
+    required int? expectedRevision,
+    required String idempotencyKey,
+  }) async {
+    final response = await client.post(
+      'support/tickets/$ticketUuid/resolve',
+      retry: false,
+      body: {
+        'expectedRevision': ?expectedRevision,
+        'idempotencyKey': idempotencyKey,
+      },
+    );
+    return TicketMutationResult.fromBody(response);
+  }
+
   Future<List<QuickReply>> quickReplies({String? accountUuid}) async {
     final body = await client.get(
       'conversations/quick-replies',

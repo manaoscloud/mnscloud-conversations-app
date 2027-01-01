@@ -11,6 +11,14 @@ String? _text(Map<dynamic, dynamic> map, String key) {
   return text.isEmpty ? null : text;
 }
 
+String? _firstText(Map<dynamic, dynamic> map, List<String> keys) {
+  for (final key in keys) {
+    final value = _text(map, key);
+    if (value != null) return value;
+  }
+  return null;
+}
+
 DateTime? _time(Map<dynamic, dynamic> map, String key) {
   final text = _text(map, key);
   return text == null ? null : DateTime.tryParse(text)?.toLocal();
@@ -205,6 +213,11 @@ class ConversationItem {
     this.supportTicketProtocol,
     this.supportTicketStatus,
     this.supportTicketTypeCode,
+    this.supportTicketRevision,
+    this.supportTicketTeamName,
+    this.ticketTimeline = const [],
+    this.ticketSnapshotAt,
+    this.ticketSnapshotPresent = false,
     this.closedBy,
     this.closeReasonCode,
     this.closeReasonName,
@@ -255,6 +268,11 @@ class ConversationItem {
   final String? supportTicketProtocol;
   final String? supportTicketStatus;
   final String? supportTicketTypeCode;
+  final int? supportTicketRevision;
+  final String? supportTicketTeamName;
+  final List<TicketTimelineEvent> ticketTimeline;
+  final DateTime? ticketSnapshotAt;
+  final bool ticketSnapshotPresent;
   final String? closedBy;
   final String? closeReasonCode;
   final String? closeReasonName;
@@ -339,6 +357,23 @@ class ConversationItem {
       supportTicketProtocol: _text(json, 'SupportTicketProtocol'),
       supportTicketStatus: _text(json, 'SupportTicketStatus'),
       supportTicketTypeCode: _text(json, 'SupportTicketTypeCode'),
+      supportTicketRevision:
+          _int(json, 'SupportTicketRevision') ?? _int(json, 'StkRevision'),
+      supportTicketTeamName: _firstText(json, [
+        'SupportTicketTeamName',
+        'TicketTeamName',
+      ]),
+      ticketTimeline: TicketTimelineEvent.fromList(
+        json['SupportTicketTimeline'] ?? json['TicketTimeline'],
+      ),
+      ticketSnapshotAt:
+          _time(json, 'SupportTicketSnapshotAt') ??
+          _time(json, 'TicketSnapshotAt'),
+      ticketSnapshotPresent:
+          json['SupportTicketSnapshotPresent'] == true ||
+          json['TicketSnapshotPresent'] == true ||
+          _time(json, 'SupportTicketSnapshotAt') != null ||
+          _time(json, 'TicketSnapshotAt') != null,
       closedBy: _text(json, 'CnvClosedBy'),
       closeReasonCode: _text(json, 'CloseReasonCode'),
       closeReasonName: _text(json, 'CloseReasonName'),
@@ -401,6 +436,16 @@ class ConversationItem {
           'SupportTicketStatus': supportTicketStatus,
         if (supportTicketTypeCode != null)
           'SupportTicketTypeCode': supportTicketTypeCode,
+        if (supportTicketRevision != null)
+          'SupportTicketRevision': supportTicketRevision,
+        if (supportTicketTeamName != null)
+          'SupportTicketTeamName': supportTicketTeamName,
+        if (ticketTimeline.isNotEmpty)
+          'SupportTicketTimeline': [for (final e in ticketTimeline) e.toJson()],
+        if (ticketSnapshotAt != null)
+          'SupportTicketSnapshotAt': ticketSnapshotAt!
+              .toUtc()
+              .toIso8601String(),
         if (closedBy != null) 'CnvClosedBy': closedBy,
         if (closeReasonCode != null) 'CloseReasonCode': closeReasonCode,
         if (closeReasonName != null) 'CloseReasonName': closeReasonName,
@@ -458,11 +503,95 @@ class ConversationItem {
     offerExpiresAt: clearOffer ? null : offerExpiresAt,
     assigneePresence: assigneePresence,
     channelCapabilities: channelCapabilities ?? this.channelCapabilities,
+    supportTicketRevision: supportTicketRevision,
+    supportTicketTeamName: supportTicketTeamName,
+    ticketTimeline: ticketTimeline,
+    ticketSnapshotAt: ticketSnapshotAt,
+    ticketSnapshotPresent: ticketSnapshotPresent,
     rawJson: rawJson,
   );
 
   ConversationItem withChannelCapabilities(ChannelCapabilities? value) =>
       copyWith(channelCapabilities: value);
+
+  ConversationItem withTicketResult(Map<dynamic, dynamic> ticket) {
+    final merged = <String, Object?>{...toJson()};
+    void put(String target, List<String> keys) {
+      for (final key in keys) {
+        if (ticket[key] != null) {
+          merged[target] = ticket[key];
+          return;
+        }
+      }
+    }
+
+    put('SupportTicketStatus', ['SupportTicketStatus', 'status']);
+    put('SupportTicketRevision', [
+      'SupportTicketRevision',
+      'StkRevision',
+      'revision',
+    ]);
+    put('SupportTicketTeamName', ['SupportTicketTeamName', 'teamName']);
+    put('SupportTicketTimeline', ['SupportTicketTimeline', 'timeline']);
+    put('SupportTicketSnapshotAt', ['SupportTicketSnapshotAt', 'snapshotAt']);
+    put('SupportTicketSnapshotPresent', [
+      'SupportTicketSnapshotPresent',
+      'snapshotPresent',
+    ]);
+    return ConversationItem.fromJson(merged) ?? this;
+  }
+}
+
+class TicketTimelineEvent {
+  const TicketTimelineEvent({
+    required this.kind,
+    required this.sector,
+    this.note,
+    this.createdAt,
+  });
+
+  final String kind;
+  final String sector;
+  final String? note;
+  final DateTime? createdAt;
+
+  static TicketTimelineEvent? fromJson(dynamic json) {
+    if (json is! Map) return null;
+    return TicketTimelineEvent(
+      kind: _firstText(json, ['kind', 'event', 'Type']) ?? 'transfer',
+      sector: _firstText(json, ['sector', 'teamName', 'SupportTeamName']) ?? '',
+      note: _firstText(json, ['note', 'internalNote', 'Note']),
+      createdAt: _time(json, 'createdAt') ?? _time(json, 'CreatedAt'),
+    );
+  }
+
+  static List<TicketTimelineEvent> fromList(dynamic json) => [
+    if (json is List)
+      for (final item in json) ?fromJson(item),
+  ];
+
+  Map<String, Object?> toJson() => {
+    'kind': kind,
+    'sector': sector,
+    if (note != null) 'note': note,
+    if (createdAt != null) 'createdAt': createdAt!.toUtc().toIso8601String(),
+  };
+}
+
+class TicketMutationResult {
+  const TicketMutationResult({this.conversation, this.ticket});
+
+  final ConversationItem? conversation;
+  final Map<dynamic, dynamic>? ticket;
+
+  static TicketMutationResult fromBody(dynamic body) {
+    final data = dataOf(body) ?? (body is Map ? body : const {});
+    final conversation = ConversationItem.fromJson(
+      data['conversation'] ?? data['item'],
+    );
+    final ticket = data['ticket'] is Map ? data['ticket'] as Map : null;
+    return TicketMutationResult(conversation: conversation, ticket: ticket);
+  }
 }
 
 class ConversationCloseReason {
