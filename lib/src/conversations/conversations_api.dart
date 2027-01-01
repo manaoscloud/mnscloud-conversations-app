@@ -235,9 +235,8 @@ class ConversationsApi {
       'support/tickets/$ticketUuid/transfer',
       retry: false,
       body: {
-        if (targetTeamUuid != null) 'targetTeamUUID': targetTeamUuid,
-        if (targetAssignedToUserUuid != null)
-          'targetAssignedToUserUUID': targetAssignedToUserUuid,
+        'targetTeamUUID': ?targetTeamUuid,
+        'targetAssignedToUserUUID': ?targetAssignedToUserUuid,
         'note': note.trim(),
         'expectedRevision': ?expectedRevision,
         'idempotencyKey': idempotencyKey,
