@@ -153,6 +153,9 @@ class _ThreadHeader extends StatelessWidget {
                       ),
                     ),
                     InkWell(
+                      key: conversation.supportTicketProtocol == null
+                          ? null
+                          : const Key('ticketProtocol'),
                       onTap: conversation.supportTicketProtocol == null
                           ? null
                           : () async {
@@ -175,9 +178,6 @@ class _ThreadHeader extends StatelessWidget {
                             conversation.supportTicketProtocol!,
                           subtitle,
                         ].join(' · '),
-                        key: conversation.supportTicketProtocol == null
-                            ? null
-                            : const Key('ticketProtocol'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
